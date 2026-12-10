@@ -143,15 +143,15 @@
     }
 
     .piano-key-black.waiting-r {
-      background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%) !important;
-      box-shadow: 0 0 22px rgba(56, 189, 248, 0.95);
-      animation: pulseCyanKey 0.85s infinite alternate;
+      background: linear-gradient(180deg, #f0abfc 0%, #9333ea 100%) !important;
+      box-shadow: 0 0 22px rgba(217, 70, 239, 0.95);
+      animation: pulseFuchsiaKey 0.85s infinite alternate;
     }
 
     .piano-key-black.waiting-l {
-      background: linear-gradient(180deg, #34d399 0%, #059669 100%) !important;
-      box-shadow: 0 0 22px rgba(52, 211, 153, 0.95);
-      animation: pulseEmeraldKey 0.85s infinite alternate;
+      background: linear-gradient(180deg, #fde047 0%, #d97706 100%) !important;
+      box-shadow: 0 0 22px rgba(245, 158, 11, 0.95);
+      animation: pulseAmberKey 0.85s infinite alternate;
     }
 
     .piano-key-black.mic-heard {
@@ -167,6 +167,16 @@
     @keyframes pulseEmeraldKey {
       0% { box-shadow: 0 0 10px rgba(16, 185, 129, 0.55); }
       100% { box-shadow: 0 0 28px rgba(52, 211, 153, 1); }
+    }
+
+    @keyframes pulseFuchsiaKey {
+      0% { box-shadow: 0 0 10px rgba(217, 70, 239, 0.55); }
+      100% { box-shadow: 0 0 28px rgba(232, 121, 249, 1); }
+    }
+
+    @keyframes pulseAmberKey {
+      0% { box-shadow: 0 0 10px rgba(245, 158, 11, 0.55); }
+      100% { box-shadow: 0 0 28px rgba(251, 191, 36, 1); }
     }
 
     input[type="range"] {
@@ -237,7 +247,7 @@
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10" />
           </svg>
           <span>Biblioteca</span>
-          <span class="hidden sm:inline px-1.5 py-0.5 text-[10px] font-mono rounded-md bg-cyan-500/20 text-cyan-300">24</span>
+          <span class="hidden sm:inline px-1.5 py-0.5 text-[10px] font-mono rounded-md bg-cyan-500/20 text-cyan-300">25</span>
         </button>
 
         <button id="btn-play" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-bold text-xs sm:text-sm shadow-lg shadow-emerald-500/20 transition active:scale-95 cursor-pointer" title="Reproducir / Pausar (Espacio)">
@@ -398,10 +408,12 @@
     <div id="canvas-wrapper" class="flex-1 relative w-full min-h-0 overflow-hidden">
       <canvas id="synthesia-canvas" class="block w-full h-full"></canvas>
 
-      <!-- Hand Legend (top-right subtle pill) -->
+      <!-- Hand & Key Color Legend (top-right subtle pill) -->
       <div class="absolute top-3 right-3 hidden sm:flex items-center gap-3 px-3 py-1.5 rounded-full glass text-[11px] text-slate-300 pointer-events-none">
-        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>Mano Der.</span>
-        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Mano Izq.</span>
+        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>Der.</span>
+        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Izq.</span>
+        <span class="text-slate-600">|</span>
+        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-fuchsia-400"></span><span class="w-2.5 h-2.5 rounded-full bg-amber-400 -ml-1"></span>Negras</span>
       </div>
 
       <!-- Waiting Banner Overlay -->
@@ -695,6 +707,54 @@
       const octave = Math.floor(midi / 12) - 1;
       const names = notation === 'latin' ? NAMES_LATIN : NAMES_ANGLO;
       return `${names[midi % 12]}${octave}`;
+    }
+
+    const CHORD_TEMPLATES = [
+      { intervals: '0,4,7', suffix: 'M' },
+      { intervals: '0,3,7', suffix: 'm' },
+      { intervals: '0,3,6', suffix: 'dim' },
+      { intervals: '0,4,8', suffix: 'aug' },
+      { intervals: '0,2,7', suffix: 'sus2' },
+      { intervals: '0,5,7', suffix: 'sus4' },
+      { intervals: '0,4,7,10', suffix: '7' },
+      { intervals: '0,4,7,11', suffix: 'M7' },
+      { intervals: '0,3,7,10', suffix: 'm7' },
+      { intervals: '0,3,6,10', suffix: 'm7b5' },
+      { intervals: '0,3,6,9', suffix: 'dim7' },
+      { intervals: '0,4,7,9', suffix: '6' },
+      { intervals: '0,3,7,9', suffix: 'm6' }
+    ];
+
+    function detectChordName(midis, notation = state.notation) {
+      if (!midis || midis.length < 3) return null;
+      const pcs = Array.from(new Set(midis.map(m => ((m % 12) + 12) % 12)));
+      if (pcs.length < 3 || pcs.length > 4) return null;
+
+      const bassPc = ((Math.min(...midis) % 12) + 12) % 12;
+      const names = notation === 'latin' ? NAMES_LATIN : NAMES_ANGLO;
+      const matches = [];
+
+      for (const root of pcs) {
+        const rel = pcs.map(pc => (pc - root + 12) % 12).sort((a, b) => a - b).join(',');
+        for (const tpl of CHORD_TEMPLATES) {
+          if (tpl.intervals === rel) {
+            matches.push({ root, suffix: tpl.suffix, isBassRoot: root === bassPc });
+          }
+        }
+      }
+
+      if (!matches.length) return null;
+      // Prefer root-position match (bass note == chord root)
+      matches.sort((a, b) => (b.isBassRoot ? 1 : 0) - (a.isBassRoot ? 1 : 0));
+      const best = matches[0];
+      return `(${names[best.root]}${best.suffix})`;
+    }
+
+    function formatNoteGroup(notes, notation = state.notation) {
+      if (!notes || !notes.length) return '—';
+      const chord = detectChordName(notes.map(n => n.midi), notation);
+      if (chord) return chord;
+      return notes.map(n => formatNote(n.midi, notation)).join(' + ');
     }
 
     function noteToMidi(str) {
@@ -1269,6 +1329,35 @@
           ['D5', 0.5], ['C5', 0.5], ['C5', 1], ['A5', 1], ['R', 1],
           ['A5', 0.5], ['G5', 0.5], ['F#5', 1], ['F#5', 0.5], ['E5', 0.5], ['D5', 1],
           ['D5', 0.5], ['C5', 0.5], ['Bb4', 1], ['G4', 2]
+        ]
+      }),
+      buildSong({
+        id: 'acordes-pop',
+        title: 'Progresión de Acordes Pop',
+        artist: 'Práctica de Acordes (Tríadas)',
+        level: 2,
+        category: 'Ejercicio',
+        bpm: 76,
+        tags: ['acordes', 'triadas', 'pop', 'do mayor', 'practica'],
+        right: [
+          [['C4', 'E4', 'G4'], 2],
+          [['G4', 'B4', 'D5'], 2],
+          [['A4', 'C5', 'E5'], 2],
+          [['F4', 'A4', 'C5'], 2],
+          [['C4', 'E4', 'G4'], 2],
+          [['D4', 'F#4', 'A4'], 2],
+          [['G4', 'B4', 'D5', 'F5'], 2],
+          [['C4', 'E4', 'G4'], 3]
+        ],
+        left: [
+          ['C3', 2],
+          ['G3', 2],
+          ['A3', 2],
+          ['F3', 2],
+          ['C3', 2],
+          ['D3', 2],
+          ['G3', 2],
+          ['C3', 3]
         ]
       })
     ];
@@ -2348,7 +2437,7 @@
             el.btnSkip.classList.add('hidden');
             el.btnSkip.classList.remove('flex');
           } else {
-            const names = remaining.map(n => formatNote(n.midi)).join(' + ');
+            const names = formatNoteGroup(remaining);
             el.waitBannerText.textContent = `Toca ${names} para continuar`;
           }
           updateWaitingKeysVisual();
@@ -2734,7 +2823,7 @@
             state.waitingNotes = dueNotes.filter(n => Math.abs(n.time - earliestTime) <= 0.08);
             state.isWaiting = true;
 
-            const names = state.waitingNotes.map(n => formatNote(n.midi)).join(' + ');
+            const names = formatNoteGroup(state.waitingNotes);
             el.waitBannerText.textContent = `Toca ${names} para continuar`;
             el.waitBanner.classList.remove('hidden');
             el.btnSkip.classList.remove('hidden');
@@ -2756,11 +2845,17 @@
         }
       }
 
-      // 3. Update Expected Note & Progress UI
+      // 3. Update Expected Note / Chord & Progress UI
       const nextNote = state.notes.find(n => !n.hit && !n.missed);
-      const expectedStr = state.isWaiting && state.waitingNotes.length
-        ? state.waitingNotes.map(n => formatNote(n.midi)).join(' + ')
-        : (nextNote ? formatNote(nextNote.midi) : '✓');
+      let expectedStr = '✓';
+      if (state.isWaiting && state.waitingNotes.length) {
+        expectedStr = formatNoteGroup(state.waitingNotes);
+      } else if (nextNote) {
+        const nextGroup = state.notes.filter(
+          n => !n.hit && !n.missed && Math.abs(n.time - nextNote.time) <= 0.08
+        );
+        expectedStr = formatNoteGroup(nextGroup);
+      }
       el.expectedDisplay.textContent = expectedStr;
       el.diagExpected.textContent = expectedStr;
       const pct = Math.min(100, Math.max(0, (state.songTime / song.totalDuration) * 100));
@@ -2810,27 +2905,48 @@
 
         if (state.activeInputNotes.has(m) || (state.micActive && state.detectedMidi === m)) {
           const laneGrad = ctx.createLinearGradient(0, H, 0, H * 0.35);
-          laneGrad.addColorStop(0, info.isBlack ? 'rgba(168, 85, 247, 0.32)' : 'rgba(34, 211, 238, 0.25)');
+          laneGrad.addColorStop(0, info.isBlack ? 'rgba(217, 70, 239, 0.34)' : 'rgba(34, 211, 238, 0.25)');
           laneGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
           ctx.fillStyle = laneGrad;
           ctx.fillRect(info.x, H * 0.35, info.w, H * 0.65);
         }
       }
 
-      // Draw Falling Note Bars (Right Hand = Cyan/Blue, Left Hand = Emerald/Green)
+      // Collect visible notes and group simultaneous chords (within 0.08s)
       const waitingSet = new Set(state.waitingNotes.map(n => n.id));
-
+      const visibleNotes = [];
       for (const note of state.notes) {
         const info = state.keyLayout[note.midi];
         if (!info) continue;
-
         const timeUntilHit = note.time - state.songTime;
         const barBottomY = H - timeUntilHit * pps;
         const barHeight = Math.max(24, note.duration * pps);
         const barTopY = barBottomY - barHeight;
-
         if (barBottomY < -20 || barTopY > H + 20) continue;
+        visibleNotes.push({ note, info, barBottomY, barHeight, barTopY });
+      }
 
+      const chordGroups = [];
+      for (const item of visibleNotes) {
+        let grp = chordGroups.find(g => Math.abs(g.time - item.note.time) <= 0.08);
+        if (grp) grp.items.push(item);
+        else chordGroups.push({ time: item.note.time, items: [item] });
+      }
+
+      const chordNoteIds = new Set();
+      const namedChords = [];
+      for (const grp of chordGroups) {
+        if (grp.items.length >= 3) {
+          const chordLabel = detectChordName(grp.items.map(it => it.note.midi));
+          if (chordLabel) {
+            for (const it of grp.items) chordNoteIds.add(it.note.id);
+            namedChords.push({ label: chordLabel, items: grp.items });
+          }
+        }
+      }
+
+      // Draw Falling Note Bars (White keys: Cyan/Emerald · Black keys: Fuchsia/Amber)
+      for (const { note, info, barBottomY, barHeight, barTopY } of visibleNotes) {
         const pad = info.isBlack ? 1.5 : 2.5;
         const bx = info.x + pad;
         const bw = Math.max(10, info.w - pad * 2);
@@ -2844,23 +2960,38 @@
         } else if (note.missed) {
           grad.addColorStop(0, 'rgba(244, 63, 94, 0.35)');
           grad.addColorStop(1, 'rgba(159, 18, 57, 0.18)');
+        } else if (info.isBlack) {
+          if (isWaitingNote) {
+            grad.addColorStop(0, isLeft ? '#fef08a' : '#f5d0fe');
+            grad.addColorStop(1, isLeft ? '#ea580c' : '#9333ea');
+          } else if (isLeft) {
+            grad.addColorStop(0, '#fbbf24');
+            grad.addColorStop(1, '#d97706');
+          } else {
+            grad.addColorStop(0, '#e879f9');
+            grad.addColorStop(1, '#9333ea');
+          }
         } else if (isWaitingNote) {
           grad.addColorStop(0, isLeft ? '#a7f3d0' : '#a5f3fc');
           grad.addColorStop(1, isLeft ? '#10b981' : '#06b6d4');
         } else if (isLeft) {
-          grad.addColorStop(0, info.isBlack ? '#34d399' : '#6ee7b7');
-          grad.addColorStop(1, info.isBlack ? '#047857' : '#059669');
+          grad.addColorStop(0, '#6ee7b7');
+          grad.addColorStop(1, '#059669');
         } else {
-          grad.addColorStop(0, info.isBlack ? '#38bdf8' : '#67e8f9');
-          grad.addColorStop(1, info.isBlack ? '#0369a1' : '#0284c7');
+          grad.addColorStop(0, '#67e8f9');
+          grad.addColorStop(1, '#0284c7');
         }
 
         ctx.save();
         if (isWaitingNote) {
-          ctx.shadowColor = isLeft ? '#34d399' : '#22d3ee';
+          ctx.shadowColor = info.isBlack
+            ? (isLeft ? '#f59e0b' : '#d946ef')
+            : (isLeft ? '#34d399' : '#22d3ee');
           ctx.shadowBlur = 18;
         } else if (!note.hit && !note.missed) {
-          ctx.shadowColor = isLeft ? 'rgba(16, 185, 129, 0.42)' : 'rgba(34, 211, 238, 0.42)';
+          ctx.shadowColor = info.isBlack
+            ? (isLeft ? 'rgba(245, 158, 11, 0.45)' : 'rgba(217, 70, 239, 0.45)')
+            : (isLeft ? 'rgba(16, 185, 129, 0.42)' : 'rgba(34, 211, 238, 0.42)');
           ctx.shadowBlur = 10;
         }
 
@@ -2868,18 +2999,66 @@
         ctx.fillStyle = grad;
         ctx.fill();
 
-        ctx.strokeStyle = isWaitingNote ? '#ffffff' : 'rgba(255, 255, 255, 0.35)';
+        ctx.strokeStyle = isWaitingNote ? '#ffffff' : (info.isBlack ? 'rgba(255, 255, 255, 0.55)' : 'rgba(255, 255, 255, 0.35)');
         ctx.lineWidth = isWaitingNote ? 2 : 1;
         ctx.stroke();
         ctx.restore();
 
-        if (barHeight >= 22 && bw >= 16) {
-          ctx.fillStyle = (note.hit || note.missed) ? 'rgba(255,255,255,0.5)' : '#020617';
+        // Draw individual note name ONLY if not part of a named chord (chord badge replaces them)
+        if (!chordNoteIds.has(note.id) && barHeight >= 22 && bw >= 16) {
+          ctx.fillStyle = (note.hit || note.missed)
+            ? 'rgba(255,255,255,0.5)'
+            : (info.isBlack && !isLeft ? '#ffffff' : '#020617');
           ctx.font = `700 ${Math.min(12, Math.max(9, Math.floor(bw * 0.42)))}px Inter, sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'bottom';
           ctx.fillText(formatNote(note.midi), bx + bw / 2, barBottomY - 5);
         }
+      }
+
+      // Draw Falling Chord Badges like (DoM) centered across each chord group
+      for (const { label, items } of namedChords) {
+        const allDone = items.every(it => it.note.hit || it.note.missed);
+        const isWaitingChord = items.some(it => waitingSet.has(it.note.id));
+        const minX = Math.min(...items.map(it => it.info.x));
+        const maxX = Math.max(...items.map(it => it.info.x + it.info.w));
+        const centerX = (minX + maxX) / 2;
+        const bottomY = Math.max(...items.map(it => it.barBottomY));
+        const badgeY = bottomY - 14;
+
+        ctx.save();
+        ctx.font = '800 13px Inter, sans-serif';
+        const textW = ctx.measureText(label).width;
+        const pillW = Math.max(54, textW + 18);
+        const pillH = 22;
+        const pillX = centerX - pillW / 2;
+        const pillY = badgeY - pillH / 2;
+
+        // Subtle connector line spanning the chord notes
+        ctx.strokeStyle = isWaitingChord ? 'rgba(255, 255, 255, 0.7)' : 'rgba(56, 189, 248, 0.45)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(minX + 6, badgeY);
+        ctx.lineTo(maxX - 6, badgeY);
+        ctx.stroke();
+
+        // Pill background
+        ctx.shadowColor = isWaitingChord ? '#22d3ee' : 'rgba(15, 23, 42, 0.8)';
+        ctx.shadowBlur = isWaitingChord ? 14 : 8;
+        drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 11);
+        ctx.fillStyle = allDone ? 'rgba(15, 23, 42, 0.65)' : (isWaitingChord ? '#0f172a' : 'rgba(15, 23, 42, 0.92)');
+        ctx.fill();
+        ctx.strokeStyle = isWaitingChord ? '#67e8f9' : 'rgba(103, 232, 249, 0.65)';
+        ctx.lineWidth = isWaitingChord ? 2 : 1.3;
+        ctx.stroke();
+
+        // Chord text e.g. (DoM)
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = allDone ? 'rgba(226, 232, 240, 0.55)' : '#f8fafc';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, centerX, badgeY + 0.5);
+        ctx.restore();
       }
 
       // Draw Hit Particles
