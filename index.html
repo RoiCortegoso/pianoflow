@@ -1322,6 +1322,7 @@
       lastMatchedMidi: null,
       lastMatchedTime: 0,
       latchedNoteIds: new Map(),
+      noteLatches: new Map(),
       isCalibrating: false,
       calibSamples: [],
       calibEndTime: 0,
@@ -1566,8 +1567,8 @@
 
         const source = micAudioCtx.createMediaStreamSource(micStream);
         analyser = micAudioCtx.createAnalyser();
-        analyser.fftSize = 8192;
-        analyser.smoothingTimeConstant = 0.25;
+        analyser.fftSize = 4096;
+        analyser.smoothingTimeConstant = 0.08;
         source.connect(analyser);
 
         micTimeBuffer = new Float32Array(analyser.fftSize);
@@ -1575,6 +1576,7 @@
         state.micActive = true;
         state.noteConfirmFrames.clear();
         state.notePrevEnergy.clear();
+        state.noteLatches.clear();
         state.micHeardMidis.clear();
 
         el.micDiagBar.classList.remove('hidden');
@@ -1738,13 +1740,16 @@
 
     /**
      * Motor B: Polyphonic FFT Spectral Harmonic Detector (MIDI 36 to 96)
-     * Measures local spectral noise floor & peak prominence (dB) at f0 ±40 cents + 2nd & 3rd harmonics.
+     * Uses lower-quartile (35th percentile) local noise floor so neighboring chord notes
+     * do not mask each other, plus harmonic confirmation (f0, 2*f0, 3*f0).
      */
     function detectPolyphonicFFT(freqDb, sampleRate, fftSize, snrThreshold) {
       const binHz = sampleRate / fftSize;
       const maxBin = freqDb.length - 1;
       const detected = [];
       const energyMap = new Map();
+      const snrMap = new Map();
+      const floorBuf = [];
 
       const getPeakAndFloor = (targetHz) => {
         if (targetHz >= sampleRate * 0.45) return { peak: -120, snr: 0 };
@@ -1758,25 +1763,38 @@
           if (freqDb[b] > peak) peak = freqDb[b];
         }
 
-        // Local noise floor from surrounding bins (excluding peak window)
-        const floorLowStart = Math.max(1, Math.floor((targetHz * 0.82) / binHz));
+        // Collect surrounding bins (excluding peak window) and use 35th percentile
+        // so adjacent notes in a chord don't inflate the local noise floor
+        floorBuf.length = 0;
+        const floorLowStart = Math.max(1, Math.floor((targetHz * 0.78) / binHz));
         const floorLowEnd = Math.max(floorLowStart, bStart - 2);
         const floorHighStart = Math.min(maxBin, bEnd + 2);
-        const floorHighEnd = Math.min(maxBin, Math.ceil((targetHz * 1.22) / binHz));
+        const floorHighEnd = Math.min(maxBin, Math.ceil((targetHz * 1.26) / binHz));
 
-        let sum = 0;
-        let count = 0;
-        for (let b = floorLowStart; b <= floorLowEnd; b++) {
-          sum += freqDb[b];
-          count++;
+        for (let b = floorLowStart; b <= floorLowEnd; b++) floorBuf.push(freqDb[b]);
+        for (let b = floorHighStart; b <= floorHighEnd; b++) floorBuf.push(freqDb[b]);
+
+        let floor = -95;
+        if (floorBuf.length > 0) {
+          floorBuf.sort((a, b) => a - b);
+          floor = floorBuf[Math.floor(floorBuf.length * 0.35)];
         }
-        for (let b = floorHighStart; b <= floorHighEnd; b++) {
-          sum += freqDb[b];
-          count++;
-        }
-        const floor = count > 0 ? sum / count : -95;
         return { peak, snr: peak - floor };
       };
+
+      // Check sub-60Hz handling rumble vs musical band (100-2000Hz)
+      const rumbleEnd = Math.min(maxBin, Math.max(2, Math.floor(60 / binHz)));
+      let rumblePeak = -140;
+      for (let b = 1; b <= rumbleEnd; b++) {
+        if (freqDb[b] > rumblePeak) rumblePeak = freqDb[b];
+      }
+      const musicStart = Math.max(1, Math.floor(100 / binHz));
+      const musicEnd = Math.min(maxBin, Math.ceil(2000 / binHz));
+      let musicPeak = -140;
+      for (let b = musicStart; b <= musicEnd; b++) {
+        if (freqDb[b] > musicPeak) musicPeak = freqDb[b];
+      }
+      const isHandlingRumble = (rumblePeak - musicPeak) > 14;
 
       for (let midi = 36; midi <= 96; midi++) {
         const f0 = midiToFreq(midi);
@@ -1785,22 +1803,28 @@
         const h3 = getPeakAndFloor(f0 * 3);
 
         const combinedScore = h1.snr + 0.55 * Math.max(0, h2.snr) + 0.3 * Math.max(0, h3.snr);
-        energyMap.set(midi, Math.max(h1.peak, h2.peak - 4));
+        const noteEnergy = Math.max(h1.peak, h2.peak - 4);
+        energyMap.set(midi, noteEnergy);
+        snrMap.set(midi, h1.snr);
 
-        // Require meaningful absolute level & harmonic prominence
-        const isStrong = (h1.peak > -78) && (
-          (combinedScore >= snrThreshold && h1.snr >= 5.5) ||
-          (h1.snr >= 3.0 && h2.snr >= snrThreshold * 0.95 && h2.peak > -74)
+        // Require meaningful absolute level & clear tonal/harmonic prominence
+        const isStrong = (h1.peak > -74) && (
+          (combinedScore >= snrThreshold && h1.snr >= 6.8) ||
+          (h1.snr >= 4.0 && h2.snr >= snrThreshold * 0.95 && h2.peak > -70)
         );
 
         if (isStrong) {
-          detected.push({ midi, score: combinedScore, energy: energyMap.get(midi) });
+          detected.push({ midi, score: combinedScore, energy: noteEnergy, snr: h1.snr });
         }
       }
 
       detected.sort((a, b) => b.score - a.score);
-      // Keep top 6 strongest simultaneous notes to avoid noise clutter
-      return { detected: detected.slice(0, 6), energyMap };
+      // Keep top 6 strongest simultaneous notes (supports full chords)
+      return { detected: detected.slice(0, 6), energyMap, snrMap, isHandlingRumble };
+    }
+
+    function getPitchKey(midi) {
+      return state.octaveTolerance ? (midi % 12) : midi;
     }
 
     function processMicrophone() {
@@ -1843,6 +1867,8 @@
         return;
       }
 
+      const now = performance.now();
+
       // Update VU bars
       const vuPercent = Math.min(100, Math.round(rms * 550));
       el.vuBar.style.width = `${vuPercent}%`;
@@ -1858,6 +1884,12 @@
         state.detectedHz = 0;
         state.micHeardMidis.clear();
         state.noteConfirmFrames.clear();
+        // Release latches that have been silent long enough
+        for (const [key, latch] of state.noteLatches.entries()) {
+          if (now - latch.lastSeenAt >= 90) {
+            state.noteLatches.delete(key);
+          }
+        }
         updateMicHeardKeysVisual();
         el.detectedDisplay.textContent = '—';
         el.detectedHz.textContent = '0 Hz';
@@ -1872,23 +1904,72 @@
         return;
       }
 
-      // Motor A: YIN
-      const yin = detectPitchYIN(micTimeBuffer, micAudioCtx.sampleRate, state.noiseGate, state.yinThreshold);
-      const yinMidi = yin.freq ? freqToMidi(yin.freq) : null;
-
       // Motor B: Polyphonic FFT Harmonic Detector
-      const { detected: fftDetected, energyMap } = detectPolyphonicFFT(
+      const { detected: fftDetected, energyMap, snrMap, isHandlingRumble } = detectPolyphonicFFT(
         micFreqBuffer,
         micAudioCtx.sampleRate,
         analyser.fftSize,
         state.fftSnrThreshold
       );
 
+      // Broadband Percussive Impact / Phone-Movement Rejection:
+      // A knock or moving the phone causes a sudden energy jump across many unrelated pitches at once.
+      let broadbandJumpCount = 0;
+      for (const [m, e] of energyMap.entries()) {
+        const prevE = state.notePrevEnergy.get(m);
+        if (prevE !== undefined && (e - prevE) >= 5.0) {
+          broadbandJumpCount++;
+        }
+      }
+
+      // Update previous energy map for next frame
+      const prevEnergySnapshot = new Map(state.notePrevEnergy);
+      for (const [m, e] of energyMap.entries()) {
+        state.notePrevEnergy.set(m, e);
+      }
+
+      if (isHandlingRumble || broadbandJumpCount >= 14) {
+        state.noteConfirmFrames.clear();
+        el.diagHint.textContent = 'Golpe / ruido';
+        el.diagHint.className = 'text-[11px] font-medium text-amber-400 min-w-[78px] truncate';
+        return;
+      }
+
+      // Motor A: YIN (monophonic reinforcement)
+      const yin = detectPitchYIN(micTimeBuffer, micAudioCtx.sampleRate, state.noiseGate, state.yinThreshold);
+      const yinMidi = yin.freq ? freqToMidi(yin.freq) : null;
+
       // Combine candidates from Motor A & Motor B
       const candidateMidis = new Set();
       if (yinMidi !== null) candidateMidis.add(yinMidi);
       for (const item of fftDetected) {
         candidateMidis.add(item.midi);
+      }
+
+      // Update sustain-pedal latches: track minimum energy & release when note stops ringing
+      const activePitchKeys = new Set();
+      for (const m of candidateMidis) activePitchKeys.add(getPitchKey(m));
+
+      for (const [key, latch] of state.noteLatches.entries()) {
+        let keyEnergy = -120;
+        if (state.octaveTolerance) {
+          for (let m = 36 + key; m <= 96; m += 12) {
+            const e = energyMap.get(m);
+            if (e !== undefined && e > keyEnergy) keyEnergy = e;
+          }
+        } else {
+          keyEnergy = energyMap.get(key) ?? -120;
+        }
+
+        if (keyEnergy < latch.minEnergy) {
+          latch.minEnergy = keyEnergy;
+        }
+
+        if (activePitchKeys.has(key)) {
+          latch.lastSeenAt = now;
+        } else if (now - latch.lastSeenAt >= 90 || keyEnergy < latch.peakEnergy - 15) {
+          state.noteLatches.delete(key);
+        }
       }
 
       state.micHeardMidis = candidateMidis;
@@ -1902,7 +1983,7 @@
       state.detectedHz = primaryHz;
 
       if (primaryMidi !== null) {
-        const displayNotes = Array.from(candidateMidis).slice(0, 3).map(m => formatNote(m)).join(' ');
+        const displayNotes = Array.from(candidateMidis).slice(0, 4).map(m => formatNote(m)).join(' ');
         el.detectedDisplay.textContent = formatNote(primaryMidi);
         el.detectedHz.textContent = `${primaryHz} Hz`;
         el.diagHeard.textContent = `${displayNotes} (${primaryHz} Hz)`;
@@ -1914,8 +1995,7 @@
         el.diagHeard.textContent = '—';
       }
 
-      // Track energy & confirmation frames per candidate
-      const now = performance.now();
+      // Track confirmation frames per candidate
       for (const midi of Array.from(state.noteConfirmFrames.keys())) {
         if (!candidateMidis.has(midi)) {
           state.noteConfirmFrames.delete(midi);
@@ -1928,24 +2008,16 @@
         state.noteConfirmFrames.set(midi, newCount);
 
         const currEnergy = energyMap.get(midi) ?? -60;
-        const prevEnergy = state.notePrevEnergy.get(midi) ?? -100;
+        const prevEnergy = prevEnergySnapshot.get(midi) ?? -100;
         const deltaEnergy = currEnergy - prevEnergy;
-        const isStrongAttack = deltaEnergy >= 7.5 || rms >= state.noiseGate * 3.5;
+        const snr = snrMap.get(midi) ?? 0;
 
-        // Track minimum energy since last match for repeated-note re-attack detection
-        const minE = state.noteMinEnergySinceMatch.get(midi);
-        if (minE === undefined || currEnergy < minE) {
-          state.noteMinEnergySinceMatch.set(midi, currEnergy);
-        }
+        // Only allow fast 1-frame trigger on a crisp tonal piano attack (never on broadband noise)
+        const isCleanTonalAttack = deltaEnergy >= 8.5 && snr >= 9.0 && broadbandJumpCount < 8;
 
-        if (newCount >= state.requiredStableFrames || isStrongAttack) {
+        if (newCount >= state.requiredStableFrames || isCleanTonalAttack) {
           handleNoteInput(midi, 'mic', { currEnergy, deltaEnergy, now });
         }
-      }
-
-      // Update previous energy map for next frame
-      for (const [m, e] of energyMap.entries()) {
-        state.notePrevEnergy.set(m, e);
       }
     }
 
@@ -2157,27 +2229,36 @@
 
       if (state.isWaiting && state.waitingNotes.length > 0) {
         let matchedAny = false;
+        const pitchKey = getPitchKey(playedMidi);
+        const latch = source === 'mic' ? state.noteLatches.get(pitchKey) : null;
+
         for (const note of state.waitingNotes) {
           if (!note.hit && isNoteMatch(playedMidi, note.midi)) {
-            // Smart Repeated-Note Handling for Microphone
-            if (source === 'mic' && state.lastMatchedMidi !== null) {
-              const isSameAsLast = isNoteMatch(note.midi, state.lastMatchedMidi);
-              const elapsed = now - state.lastMatchedTime;
-              if (isSameAsLast && elapsed < 900) {
-                if (elapsed < 200) continue; // Cooldown to prevent double-trigger from same keystroke
-                const currE = meta ? meta.currEnergy : -50;
-                const deltaE = meta ? meta.deltaEnergy : 0;
-                const minE = state.noteMinEnergySinceMatch.get(playedMidi) ?? currE;
-                const hasNewAttack = deltaE >= 4.5 || (currE - minE) >= 5.5;
-                if (!hasNewAttack) continue;
-              }
+            // Sustain-Pedal & Repeated-Note Protection for Microphone:
+            // If this pitch is still ringing from a previous match (e.g. sustain pedal),
+            // require a genuine new hammer strike (energy jump) instead of counting the ringing tail.
+            if (source === 'mic' && latch) {
+              const elapsed = now - latch.consumedAt;
+              if (elapsed < 130) continue; // Debounce same keystroke
+              const currE = meta ? meta.currEnergy : -60;
+              const deltaE = meta ? meta.deltaEnergy : 0;
+              const hasNewStrike = deltaE >= 5.0 || (currE - latch.minEnergy) >= 6.5;
+              if (!hasNewStrike) continue;
             }
 
             note.hit = true;
             state.latchedNoteIds.set(note.id, now);
             state.lastMatchedMidi = note.midi;
             state.lastMatchedTime = now;
-            state.noteMinEnergySinceMatch.set(playedMidi, meta ? meta.currEnergy : -60);
+            if (source === 'mic') {
+              const currE = meta ? meta.currEnergy : -60;
+              state.noteLatches.set(pitchKey, {
+                peakEnergy: currE,
+                minEnergy: currE,
+                consumedAt: now,
+                lastSeenAt: now
+              });
+            }
             state.hits++;
             state.streak++;
             state.maxStreak = Math.max(state.maxStreak, state.streak);
