@@ -365,7 +365,7 @@
         <span class="text-slate-400 font-semibold shrink-0">Nivel:</span>
         <div class="relative flex-1 h-3 bg-slate-800 rounded-full overflow-hidden border border-slate-700/80">
           <div id="diag-vu-bar" class="h-full w-0 bg-slate-500 transition-all duration-75"></div>
-          <div id="diag-gate-line" class="absolute top-0 bottom-0 w-0.5 bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.9)]" style="left: 13%;" title="Umbral de ruido (puerta)"></div>
+          <div id="diag-gate-line" class="absolute top-0 bottom-0 w-0.5 bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.9)]" style="left: 23%;" title="Umbral de ruido (puerta)"></div>
         </div>
         <span id="diag-hint" class="text-[11px] font-medium text-slate-400 min-w-[78px] truncate">En espera</span>
       </div>
@@ -387,7 +387,7 @@
 
         <div class="flex items-center gap-1.5">
           <span class="text-slate-400">Sens.:</span>
-          <input id="diag-sens-slider" type="range" min="1" max="100" value="60" class="w-20" title="Sensibilidad del micrófono (más a la derecha = más sensible)" />
+          <input id="diag-sens-slider" type="range" min="1" max="100" value="50" class="w-20" title="Sensibilidad del micrófono (más a la derecha = más sensible)" />
         </div>
 
         <label class="flex items-center gap-1.5 cursor-pointer select-none bg-slate-900/90 border border-slate-800 rounded-xl px-2.5 py-1 hover:border-cyan-500/40 transition">
@@ -523,9 +523,9 @@
         <div>
           <div class="flex justify-between mb-1">
             <label class="font-medium text-slate-200">Puerta de ruido (Noise Gate)</label>
-            <span id="gate-value" class="font-mono text-cyan-300 text-xs">Media (0.024)</span>
+            <span id="gate-value" class="font-mono text-cyan-300 text-xs">Alta / Estricta (0.042)</span>
           </div>
-          <input id="gate-slider" type="range" min="1" max="100" value="24" class="w-full" />
+          <input id="gate-slider" type="range" min="1" max="150" value="42" class="w-full" />
           <p class="text-xs text-slate-400 mt-1">Súbelo si hay ruido ambiental; bájalo si tu piano suena lejos o suave.</p>
         </div>
 
@@ -1397,9 +1397,9 @@
       synthVolume: 0.75,
       octaveTolerance: true,
       guideAudio: false,
-      noiseGate: 0.024,
-      yinThreshold: 0.18,
-      fftSnrThreshold: 14.0,
+      noiseGate: 0.042,
+      yinThreshold: 0.16,
+      fftSnrThreshold: 16.5,
       requiredStableFrames: 2,
       micActive: false,
       detectedMidi: null,
@@ -1871,7 +1871,7 @@
           const offset = Math.abs(denom) > 1e-6 ? Math.max(-0.5, Math.min(0.5, 0.5 * (y0 - y2) / denom)) : 0;
           const peakHz = (bestPeakBin + offset) * binHz;
           const centsErr = Math.abs(1200 * Math.log2(peakHz / targetHz));
-          if (centsErr <= 38) {
+          if (centsErr <= 30) {
             isLocalMax = true;
           }
         }
@@ -1914,7 +1914,8 @@
       }
       const isHandlingRumble = (rumblePeak - musicPeak) > 14;
 
-      for (let midi = 36; midi <= 96; midi++) {
+      // Scan up to MAX_MIDI (C6) so high overtones (E6, G6, C7) never masquerade as lower notes
+      for (let midi = 36; midi <= MAX_MIDI; midi++) {
         const f0 = midiToFreq(midi);
         const h1 = getPeakAndFloor(f0);
         const h2 = getPeakAndFloor(f0 * 2);
@@ -1924,9 +1925,12 @@
         energyMap.set(midi, noteEnergy);
         snrMap.set(midi, h1.snr);
 
-        // Must be a genuine local spectral peak (prevents spectral skirt of Do from triggering Re)
-        const hasFundamentalPeak = h1.isLocalMax && h1.peak > -68 && h1.snr >= 7.8;
-        const hasBassHarmonicPeak = (midi < 54) && h2.isLocalMax && h2.peak > -64 && h2.snr >= 10.5 && h1.peak > -76;
+        // Require 2nd harmonic confirmation below D5 (kills 2*Re - Do ≈ Mi intermodulation ghost notes!)
+        const hasHarmonicSupport = (midi > 74) || (h2.isLocalMax && h2.snr >= 5.0 && h2.peak > -70);
+
+        // Must be a genuine local spectral peak with harmonic support
+        const hasFundamentalPeak = h1.isLocalMax && h1.peak > -60 && h1.snr >= 9.0 && hasHarmonicSupport;
+        const hasBassHarmonicPeak = (midi < 54) && h2.isLocalMax && h2.peak > -58 && h2.snr >= 11.5 && h1.peak > -72;
         if (!hasFundamentalPeak && !hasBassHarmonicPeak) continue;
 
         const combinedScore = h1.snr + 0.55 * Math.max(0, h2.snr) + 0.25 * Math.max(0, h3.snr);
@@ -1947,20 +1951,26 @@
       const loudestPeak = rawDetected.length ? rawDetected[0].h1Peak : -140;
 
       // Natural piano harmonic intervals (semitones above fundamental):
-      // 12 (2f), 19 (3f), 24 (4f), 28 (5f), 31 (6f), 34 (7f), 36 (8f), 38 (9f)
-      const OVERTONE_SEMITONES = new Set([12, 19, 24, 28, 31, 34, 36, 38]);
+      // Octaves: 12 (2f), 24 (4f), 36 (8f) — very strong on piano bass notes (e.g. Do3 -> Do4)
+      // Non-octave overtones: 19 (3f), 28 (5f), 31 (6f), 34 (7f), 38 (9f)
+      const OCTAVE_OVERTONES = new Set([12, 24, 36]);
+      const NON_OCTAVE_OVERTONES = new Set([19, 28, 31, 34, 38]);
       const detected = [];
 
       for (const cand of rawDetected) {
-        // Allow up to 24 dB dynamic spread across chord voices (soft left hand + loud right hand)
-        if (cand.h1Peak < loudestPeak - 24) continue;
+        // Allow up to 22 dB dynamic spread across chord voices
+        if (cand.h1Peak < loudestPeak - 22) continue;
 
-        // Only suppress clearly weak overtones (-14 dB below fundamental and lacking own 3rd harmonic),
-        // so real 2-hand chord notes (e.g. C3 + C4 / C3 + G4 / C3 + E5) are preserved
         let isOvertone = false;
         for (const stronger of detected) {
           const diff = cand.midi - stronger.midi;
-          if (OVERTONE_SEMITONES.has(diff) && cand.h1Peak < stronger.h1Peak - 14 && cand.h3Snr < 9.5) {
+          // Suppress octave overtone (e.g. Do3 lighting up Do4) unless upper octave is clearly louder
+          if (OCTAVE_OVERTONES.has(diff) && cand.h1Peak <= stronger.h1Peak + 3) {
+            isOvertone = true;
+            break;
+          }
+          // Suppress weak non-octave overtones while preserving real chord voices (e.g. Do3 + Sol4 / Mi4)
+          if (NON_OCTAVE_OVERTONES.has(diff) && cand.h1Peak < stronger.h1Peak - 12 && cand.h3Snr < 9.5) {
             isOvertone = true;
             break;
           }
@@ -2005,10 +2015,10 @@
         el.diagVuBar.style.width = `${pct}%`;
         if (performance.now() >= state.calibEndTime) {
           state.isCalibrating = false;
-          const maxRms = state.calibSamples.length ? Math.max(...state.calibSamples) : 0.008;
-          state.noiseGate = Math.min(0.090, Math.max(0.010, maxRms * 1.8 + 0.006));
+          const maxRms = state.calibSamples.length ? Math.max(...state.calibSamples) : 0.014;
+          state.noiseGate = Math.min(0.140, Math.max(0.020, maxRms * 2.2 + 0.012));
           const gateSliderVal = Math.round(state.noiseGate * 1000);
-          el.gateSlider.value = Math.min(100, Math.max(1, gateSliderVal));
+          el.gateSlider.value = Math.min(150, Math.max(1, gateSliderVal));
           el.gateValue.textContent = `Calibrado (${state.noiseGate.toFixed(3)})`;
           updateGateLineUI();
           el.btnCalibrate.textContent = 'Calibrar ruido (1.5s)';
@@ -3158,10 +3168,10 @@
 
     el.diagSensSlider.addEventListener('input', (e) => {
       const v = parseInt(e.target.value, 10); // 1 (strict/less sensitive) to 100 (very sensitive)
-      state.noiseGate = 0.095 - ((v - 1) / 99) * 0.090;
-      state.fftSnrThreshold = 20 - ((v - 1) / 99) * 10.0; // 20 dB down to 10 dB
-      state.yinThreshold = 0.12 + ((v - 1) / 99) * 0.14;  // 0.12 up to 0.26
-      el.gateSlider.value = Math.min(100, Math.max(1, Math.round(state.noiseGate * 1000)));
+      state.noiseGate = 0.145 - ((v - 1) / 99) * 0.140;
+      state.fftSnrThreshold = 22 - ((v - 1) / 99) * 11.0; // 22 dB down to 11 dB
+      state.yinThreshold = 0.11 + ((v - 1) / 99) * 0.14;  // 0.11 up to 0.25
+      el.gateSlider.value = Math.min(150, Math.max(1, Math.round(state.noiseGate * 1000)));
       el.gateValue.textContent = `${state.noiseGate.toFixed(3)}`;
       updateGateLineUI();
     });
