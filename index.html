@@ -1836,13 +1836,20 @@
         snrMap.set(midi, h1.snr);
 
         // Must be a genuine local spectral peak (prevents spectral skirt of Do from triggering Re)
-        const hasFundamentalPeak = h1.isLocalMax && h1.peak > -64 && h1.snr >= 10.0;
-        const hasBassHarmonicPeak = (midi < 50) && h2.isLocalMax && h2.peak > -62 && h2.snr >= 12.0 && h1.peak > -74;
+        const hasFundamentalPeak = h1.isLocalMax && h1.peak > -68 && h1.snr >= 7.8;
+        const hasBassHarmonicPeak = (midi < 54) && h2.isLocalMax && h2.peak > -64 && h2.snr >= 10.5 && h1.peak > -76;
         if (!hasFundamentalPeak && !hasBassHarmonicPeak) continue;
 
-        const combinedScore = h1.snr + 0.5 * Math.max(0, h2.snr) + 0.25 * Math.max(0, h3.snr);
+        const combinedScore = h1.snr + 0.55 * Math.max(0, h2.snr) + 0.25 * Math.max(0, h3.snr);
         if (combinedScore >= snrThreshold) {
-          rawDetected.push({ midi, score: combinedScore, energy: noteEnergy, h1Peak: h1.peak, snr: h1.snr });
+          rawDetected.push({
+            midi,
+            score: combinedScore,
+            energy: noteEnergy,
+            h1Peak: h1.peak,
+            snr: h1.snr,
+            h3Snr: h3.snr
+          });
         }
       }
 
@@ -1856,14 +1863,15 @@
       const detected = [];
 
       for (const cand of rawDetected) {
-        // Ignore faint sympathetic resonance / bleed far quieter than the main note(s)
-        if (cand.h1Peak < loudestPeak - 18) continue;
+        // Allow up to 24 dB dynamic spread across chord voices (soft left hand + loud right hand)
+        if (cand.h1Peak < loudestPeak - 24) continue;
 
-        // Suppress weaker overtones of already-accepted louder fundamentals
+        // Only suppress clearly weak overtones (-14 dB below fundamental and lacking own 3rd harmonic),
+        // so real 2-hand chord notes (e.g. C3 + C4 / C3 + G4 / C3 + E5) are preserved
         let isOvertone = false;
         for (const stronger of detected) {
           const diff = cand.midi - stronger.midi;
-          if (OVERTONE_SEMITONES.has(diff) && cand.h1Peak < stronger.h1Peak - 5) {
+          if (OVERTONE_SEMITONES.has(diff) && cand.h1Peak < stronger.h1Peak - 14 && cand.h3Snr < 9.5) {
             isOvertone = true;
             break;
           }
@@ -1871,11 +1879,12 @@
         if (isOvertone) continue;
 
         detected.push(cand);
-        if (detected.length >= 6) break;
+        if (detected.length >= 8) break;
       }
 
       detected.sort((a, b) => b.score - a.score);
-      return { detected, energyMap, snrMap, isHandlingRumble };
+      const maxPeakSnr = detected.length ? Math.max(...detected.map(d => d.snr)) : 0;
+      return { detected, energyMap, snrMap, isHandlingRumble, maxPeakSnr };
     }
 
     function getPitchKey(midi) {
@@ -1960,7 +1969,7 @@
       }
 
       // Motor B: Polyphonic FFT Harmonic Detector
-      const { detected: fftDetected, energyMap, snrMap, isHandlingRumble } = detectPolyphonicFFT(
+      const { detected: fftDetected, energyMap, snrMap, isHandlingRumble, maxPeakSnr } = detectPolyphonicFFT(
         micFreqBuffer,
         micAudioCtx.sampleRate,
         analyser.fftSize,
@@ -1968,7 +1977,7 @@
       );
 
       // Broadband Percussive Impact / Phone-Movement Rejection:
-      // A knock or moving the phone causes a sudden energy jump across many unrelated pitches at once.
+      // Distinguish real piano chords (sharp tonal peaks: maxPeakSnr >= 17 dB) from knocks/bumps (flat broadband noise).
       let broadbandJumpCount = 0;
       for (const [m, e] of energyMap.entries()) {
         const prevE = state.notePrevEnergy.get(m);
@@ -1983,7 +1992,7 @@
         state.notePrevEnergy.set(m, e);
       }
 
-      if (isHandlingRumble || broadbandJumpCount >= 14) {
+      if (isHandlingRumble || (broadbandJumpCount >= 22 && maxPeakSnr < 17)) {
         state.noteConfirmFrames.clear();
         el.diagHint.textContent = 'Golpe / ruido';
         el.diagHint.className = 'text-[11px] font-medium text-amber-400 min-w-[78px] truncate';
