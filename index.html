@@ -355,7 +355,7 @@
         <span class="text-slate-400 font-semibold shrink-0">Nivel:</span>
         <div class="relative flex-1 h-3 bg-slate-800 rounded-full overflow-hidden border border-slate-700/80">
           <div id="diag-vu-bar" class="h-full w-0 bg-slate-500 transition-all duration-75"></div>
-          <div id="diag-gate-line" class="absolute top-0 bottom-0 w-0.5 bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.9)]" style="left: 10%;" title="Umbral de ruido (puerta)"></div>
+          <div id="diag-gate-line" class="absolute top-0 bottom-0 w-0.5 bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.9)]" style="left: 13%;" title="Umbral de ruido (puerta)"></div>
         </div>
         <span id="diag-hint" class="text-[11px] font-medium text-slate-400 min-w-[78px] truncate">En espera</span>
       </div>
@@ -377,7 +377,7 @@
 
         <div class="flex items-center gap-1.5">
           <span class="text-slate-400">Sens.:</span>
-          <input id="diag-sens-slider" type="range" min="1" max="100" value="85" class="w-20" title="Sensibilidad del micrófono (más a la derecha = más sensible)" />
+          <input id="diag-sens-slider" type="range" min="1" max="100" value="60" class="w-20" title="Sensibilidad del micrófono (más a la derecha = más sensible)" />
         </div>
 
         <label class="flex items-center gap-1.5 cursor-pointer select-none bg-slate-900/90 border border-slate-800 rounded-xl px-2.5 py-1 hover:border-cyan-500/40 transition">
@@ -511,9 +511,9 @@
         <div>
           <div class="flex justify-between mb-1">
             <label class="font-medium text-slate-200">Puerta de ruido (Noise Gate)</label>
-            <span id="gate-value" class="font-mono text-cyan-300 text-xs">Muy sensible (0.005)</span>
+            <span id="gate-value" class="font-mono text-cyan-300 text-xs">Media (0.024)</span>
           </div>
-          <input id="gate-slider" type="range" min="1" max="60" value="5" class="w-full" />
+          <input id="gate-slider" type="range" min="1" max="100" value="24" class="w-full" />
           <p class="text-xs text-slate-400 mt-1">Súbelo si hay ruido ambiental; bájalo si tu piano suena lejos o suave.</p>
         </div>
 
@@ -1308,9 +1308,9 @@
       synthVolume: 0.75,
       octaveTolerance: true,
       guideAudio: false,
-      noiseGate: 0.005,
-      yinThreshold: 0.26,
-      fftSnrThreshold: 11.5,
+      noiseGate: 0.024,
+      yinThreshold: 0.18,
+      fftSnrThreshold: 14.0,
       requiredStableFrames: 2,
       micActive: false,
       detectedMidi: null,
@@ -1567,8 +1567,8 @@
 
         const source = micAudioCtx.createMediaStreamSource(micStream);
         analyser = micAudioCtx.createAnalyser();
-        analyser.fftSize = 4096;
-        analyser.smoothingTimeConstant = 0.08;
+        analyser.fftSize = 8192;
+        analyser.smoothingTimeConstant = 0.05;
         source.connect(analyser);
 
         micTimeBuffer = new Float32Array(analyser.fftSize);
@@ -1740,31 +1740,54 @@
 
     /**
      * Motor B: Polyphonic FFT Spectral Harmonic Detector (MIDI 36 to 96)
-     * Uses lower-quartile (35th percentile) local noise floor so neighboring chord notes
-     * do not mask each other, plus harmonic confirmation (f0, 2*f0, 3*f0).
+     * Requires a TRUE local spectral maximum (crest, never a neighboring note's skirt),
+     * uses 35th-percentile local floor for chord separation, and suppresses overtones
+     * of louder fundamentals.
      */
     function detectPolyphonicFFT(freqDb, sampleRate, fftSize, snrThreshold) {
       const binHz = sampleRate / fftSize;
-      const maxBin = freqDb.length - 1;
-      const detected = [];
+      const maxBin = freqDb.length - 2;
+      const rawDetected = [];
       const energyMap = new Map();
       const snrMap = new Map();
       const floorBuf = [];
 
       const getPeakAndFloor = (targetHz) => {
-        if (targetHz >= sampleRate * 0.45) return { peak: -120, snr: 0 };
-        const lowHz = targetHz * 0.97716;   // -40 cents
-        const highHz = targetHz * 1.02337;  // +40 cents
-        const bStart = Math.max(1, Math.floor(lowHz / binHz));
+        if (targetHz >= sampleRate * 0.45) return { peak: -140, snr: 0, isLocalMax: false };
+        const lowHz = targetHz * 0.978;   // ~ -38 cents
+        const highHz = targetHz * 1.022;  // ~ +38 cents
+        const bStart = Math.max(2, Math.floor(lowHz / binHz));
         const bEnd = Math.min(maxBin, Math.ceil(highHz / binHz));
 
-        let peak = -140;
+        // Find highest bin in window AND verify whether a true local spectral peak exists
+        let rawMax = -140;
+        let bestPeak = -140;
+        let bestPeakBin = -1;
         for (let b = bStart; b <= bEnd; b++) {
-          if (freqDb[b] > peak) peak = freqDb[b];
+          const val = freqDb[b];
+          if (val > rawMax) rawMax = val;
+          if (val >= freqDb[b - 1] && val >= freqDb[b + 1] && val > bestPeak) {
+            bestPeak = val;
+            bestPeakBin = b;
+          }
         }
 
-        // Collect surrounding bins (excluding peak window) and use 35th percentile
-        // so adjacent notes in a chord don't inflate the local noise floor
+        // Parabolic interpolation check: ensure the true peak crest actually sits near targetHz
+        let isLocalMax = false;
+        if (bestPeakBin !== -1) {
+          const y0 = freqDb[bestPeakBin - 1];
+          const y1 = freqDb[bestPeakBin];
+          const y2 = freqDb[bestPeakBin + 1];
+          const denom = (y0 - 2 * y1 + y2);
+          const offset = Math.abs(denom) > 1e-6 ? Math.max(-0.5, Math.min(0.5, 0.5 * (y0 - y2) / denom)) : 0;
+          const peakHz = (bestPeakBin + offset) * binHz;
+          const centsErr = Math.abs(1200 * Math.log2(peakHz / targetHz));
+          if (centsErr <= 38) {
+            isLocalMax = true;
+          }
+        }
+
+        // Local noise floor (35th percentile of surrounding bins, excluding the peak window)
         floorBuf.length = 0;
         const floorLowStart = Math.max(1, Math.floor((targetHz * 0.78) / binHz));
         const floorLowEnd = Math.max(floorLowStart, bStart - 2);
@@ -1779,7 +1802,13 @@
           floorBuf.sort((a, b) => a - b);
           floor = floorBuf[Math.floor(floorBuf.length * 0.35)];
         }
-        return { peak, snr: peak - floor };
+
+        const effectivePeak = isLocalMax ? bestPeak : rawMax;
+        return {
+          peak: effectivePeak,
+          snr: isLocalMax ? (bestPeak - floor) : 0,
+          isLocalMax
+        };
       };
 
       // Check sub-60Hz handling rumble vs musical band (100-2000Hz)
@@ -1802,25 +1831,51 @@
         const h2 = getPeakAndFloor(f0 * 2);
         const h3 = getPeakAndFloor(f0 * 3);
 
-        const combinedScore = h1.snr + 0.55 * Math.max(0, h2.snr) + 0.3 * Math.max(0, h3.snr);
         const noteEnergy = Math.max(h1.peak, h2.peak - 4);
         energyMap.set(midi, noteEnergy);
         snrMap.set(midi, h1.snr);
 
-        // Require meaningful absolute level & clear tonal/harmonic prominence
-        const isStrong = (h1.peak > -74) && (
-          (combinedScore >= snrThreshold && h1.snr >= 6.8) ||
-          (h1.snr >= 4.0 && h2.snr >= snrThreshold * 0.95 && h2.peak > -70)
-        );
+        // Must be a genuine local spectral peak (prevents spectral skirt of Do from triggering Re)
+        const hasFundamentalPeak = h1.isLocalMax && h1.peak > -64 && h1.snr >= 10.0;
+        const hasBassHarmonicPeak = (midi < 50) && h2.isLocalMax && h2.peak > -62 && h2.snr >= 12.0 && h1.peak > -74;
+        if (!hasFundamentalPeak && !hasBassHarmonicPeak) continue;
 
-        if (isStrong) {
-          detected.push({ midi, score: combinedScore, energy: noteEnergy, snr: h1.snr });
+        const combinedScore = h1.snr + 0.5 * Math.max(0, h2.snr) + 0.25 * Math.max(0, h3.snr);
+        if (combinedScore >= snrThreshold) {
+          rawDetected.push({ midi, score: combinedScore, energy: noteEnergy, h1Peak: h1.peak, snr: h1.snr });
         }
       }
 
+      // Sort by fundamental energy descending for dominance & overtone filtering
+      rawDetected.sort((a, b) => b.h1Peak - a.h1Peak);
+      const loudestPeak = rawDetected.length ? rawDetected[0].h1Peak : -140;
+
+      // Natural piano harmonic intervals (semitones above fundamental):
+      // 12 (2f), 19 (3f), 24 (4f), 28 (5f), 31 (6f), 34 (7f), 36 (8f), 38 (9f)
+      const OVERTONE_SEMITONES = new Set([12, 19, 24, 28, 31, 34, 36, 38]);
+      const detected = [];
+
+      for (const cand of rawDetected) {
+        // Ignore faint sympathetic resonance / bleed far quieter than the main note(s)
+        if (cand.h1Peak < loudestPeak - 18) continue;
+
+        // Suppress weaker overtones of already-accepted louder fundamentals
+        let isOvertone = false;
+        for (const stronger of detected) {
+          const diff = cand.midi - stronger.midi;
+          if (OVERTONE_SEMITONES.has(diff) && cand.h1Peak < stronger.h1Peak - 5) {
+            isOvertone = true;
+            break;
+          }
+        }
+        if (isOvertone) continue;
+
+        detected.push(cand);
+        if (detected.length >= 6) break;
+      }
+
       detected.sort((a, b) => b.score - a.score);
-      // Keep top 6 strongest simultaneous notes (supports full chords)
-      return { detected: detected.slice(0, 6), energyMap, snrMap, isHandlingRumble };
+      return { detected, energyMap, snrMap, isHandlingRumble };
     }
 
     function getPitchKey(midi) {
@@ -1852,10 +1907,10 @@
         el.diagVuBar.style.width = `${pct}%`;
         if (performance.now() >= state.calibEndTime) {
           state.isCalibrating = false;
-          const maxRms = state.calibSamples.length ? Math.max(...state.calibSamples) : 0.003;
-          state.noiseGate = Math.min(0.055, Math.max(0.002, maxRms * 1.45 + 0.0015));
+          const maxRms = state.calibSamples.length ? Math.max(...state.calibSamples) : 0.008;
+          state.noiseGate = Math.min(0.090, Math.max(0.010, maxRms * 1.8 + 0.006));
           const gateSliderVal = Math.round(state.noiseGate * 1000);
-          el.gateSlider.value = Math.min(60, Math.max(1, gateSliderVal));
+          el.gateSlider.value = Math.min(100, Math.max(1, gateSliderVal));
           el.gateValue.textContent = `Calibrado (${state.noiseGate.toFixed(3)})`;
           updateGateLineUI();
           el.btnCalibrate.textContent = 'Calibrar ruido (1.5s)';
@@ -1940,8 +1995,11 @@
       const yinMidi = yin.freq ? freqToMidi(yin.freq) : null;
 
       // Combine candidates from Motor A & Motor B
+      // Only accept YIN if FFT also sees a real local spectral peak at that pitch
       const candidateMidis = new Set();
-      if (yinMidi !== null) candidateMidis.add(yinMidi);
+      if (yinMidi !== null && (snrMap.get(yinMidi) ?? 0) >= 7.0) {
+        candidateMidis.add(yinMidi);
+      }
       for (const item of fftDetected) {
         candidateMidis.add(item.midi);
       }
@@ -2912,10 +2970,10 @@
 
     el.diagSensSlider.addEventListener('input', (e) => {
       const v = parseInt(e.target.value, 10); // 1 (strict/less sensitive) to 100 (very sensitive)
-      state.noiseGate = 0.06 - ((v - 1) / 99) * 0.059;
-      state.fftSnrThreshold = 17 - ((v - 1) / 99) * 8.5; // 17 dB down to 8.5 dB
-      state.yinThreshold = 0.16 + ((v - 1) / 99) * 0.16; // 0.16 up to 0.32
-      el.gateSlider.value = Math.min(60, Math.max(1, Math.round(state.noiseGate * 1000)));
+      state.noiseGate = 0.095 - ((v - 1) / 99) * 0.090;
+      state.fftSnrThreshold = 20 - ((v - 1) / 99) * 10.0; // 20 dB down to 10 dB
+      state.yinThreshold = 0.12 + ((v - 1) / 99) * 0.14;  // 0.12 up to 0.26
+      el.gateSlider.value = Math.min(100, Math.max(1, Math.round(state.noiseGate * 1000)));
       el.gateValue.textContent = `${state.noiseGate.toFixed(3)}`;
       updateGateLineUI();
     });
@@ -2963,28 +3021,28 @@
 
     el.gateSlider.addEventListener('input', (e) => {
       const v = parseInt(e.target.value, 10);
-      state.noiseGate = v / 1000; // 0.001 to 0.060
-      if (v <= 8) el.gateValue.textContent = `Muy sensible (${state.noiseGate.toFixed(3)})`;
-      else if (v <= 25) el.gateValue.textContent = `Media (${state.noiseGate.toFixed(3)})`;
-      else el.gateValue.textContent = `Baja (${state.noiseGate.toFixed(3)})`;
+      state.noiseGate = v / 1000; // 0.001 to 0.100
+      if (v <= 12) el.gateValue.textContent = `Muy sensible (${state.noiseGate.toFixed(3)})`;
+      else if (v <= 35) el.gateValue.textContent = `Media (${state.noiseGate.toFixed(3)})`;
+      else el.gateValue.textContent = `Alta / Estricta (${state.noiseGate.toFixed(3)})`;
       updateGateLineUI();
     });
 
     el.sensSlider.addEventListener('input', (e) => {
       const v = parseInt(e.target.value, 10);
       if (v === 1) {
-        state.yinThreshold = 0.20;
-        state.fftSnrThreshold = 14.5;
+        state.yinThreshold = 0.14;
+        state.fftSnrThreshold = 17.5;
         state.requiredStableFrames = 3;
         el.sensValue.textContent = 'Estricta';
       } else if (v === 2) {
-        state.yinThreshold = 0.26;
-        state.fftSnrThreshold = 11.5;
+        state.yinThreshold = 0.18;
+        state.fftSnrThreshold = 14.0;
         state.requiredStableFrames = 2;
         el.sensValue.textContent = 'Equilibrada';
       } else {
-        state.yinThreshold = 0.32;
-        state.fftSnrThreshold = 9.0;
+        state.yinThreshold = 0.24;
+        state.fftSnrThreshold = 11.0;
         state.requiredStableFrames = 1;
         el.sensValue.textContent = 'Alta (Rápida)';
       }
