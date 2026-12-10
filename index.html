@@ -212,6 +212,21 @@
     ::-webkit-scrollbar-thumb:hover {
       background: #475569;
     }
+
+    /* Compact mobile landscape layout for wider keys + taller falling notes canvas */
+    @media (max-height: 520px) and (orientation: landscape) {
+      header.glass {
+        padding-top: 4px !important;
+        padding-bottom: 4px !important;
+      }
+      #status-bar {
+        padding-top: 3px !important;
+        padding-bottom: 3px !important;
+      }
+      #piano-container {
+        height: 88px !important;
+      }
+    }
   </style>
 </head>
 <body class="h-[100dvh] w-screen flex flex-col bg-studio-950 text-slate-100 overflow-hidden">
@@ -247,7 +262,7 @@
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10" />
           </svg>
           <span>Biblioteca</span>
-          <span class="hidden sm:inline px-1.5 py-0.5 text-[10px] font-mono rounded-md bg-cyan-500/20 text-cyan-300">25</span>
+          <span id="lib-count-badge" class="hidden sm:inline px-1.5 py-0.5 text-[10px] font-mono rounded-md bg-cyan-500/20 text-cyan-300">37</span>
         </button>
 
         <button id="btn-play" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-bold text-xs sm:text-sm shadow-lg shadow-emerald-500/20 transition active:scale-95 cursor-pointer" title="Reproducir / Pausar (Espacio)">
@@ -298,7 +313,7 @@
   </header>
 
   <!-- ==================== LIVE STATUS & PROGRESS BAR ==================== -->
-  <section class="shrink-0 bg-studio-900/95 border-b border-slate-800/80 px-3 py-2 sm:px-4 z-20">
+  <section id="status-bar" class="shrink-0 bg-studio-900/95 border-b border-slate-800/80 px-3 py-2 sm:px-4 z-20">
     <div class="max-w-[1680px] mx-auto flex flex-wrap items-center justify-between gap-2 sm:gap-4">
 
       <!-- Live Note Indicators -->
@@ -334,7 +349,7 @@
       </div>
 
       <!-- Stats & Quick Toggles -->
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
         <div class="hidden md:flex items-center gap-1.5 bg-slate-950/75 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs">
           <span class="text-slate-400">Aciertos:</span>
           <span id="hits-display" class="font-mono font-bold text-emerald-400">0</span>
@@ -344,6 +359,17 @@
           <span class="text-amber-400 text-xs">🔥</span>
           <span id="streak-display" class="font-mono font-bold text-xs sm:text-sm text-amber-300">0</span>
         </div>
+
+        <button id="btn-hand-mode" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-200 transition cursor-pointer" title="Elegir mano a practicar (Ambas, Derecha o Izquierda)">
+          👐 Ambas
+        </button>
+
+        <select id="keyboard-range-select" class="bg-slate-800/90 hover:bg-slate-700 border border-slate-700 rounded-xl px-2 py-1.5 text-xs font-semibold text-cyan-200 cursor-pointer focus:outline-none" title="Ancho / rango del teclado (Auto se adapta a la canción y orientación)">
+          <option value="auto">🎹 Auto</option>
+          <option value="2oct">🎹 2 Oct (Ancho)</option>
+          <option value="3oct">🎹 3 Oct</option>
+          <option value="4oct">🎹 4 Oct</option>
+        </select>
 
         <button id="btn-wait-mode" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer bg-emerald-500/20 border-emerald-500/40 text-emerald-300" title="En Modo Espera la canción se pausa hasta que toques la nota correcta">
           Espera: ON
@@ -451,7 +477,7 @@
             </div>
             <div>
               <h2 class="text-lg sm:text-2xl font-extrabold tracking-tight text-white">Biblioteca de Canciones</h2>
-              <p class="text-xs sm:text-sm text-slate-400">24 partituras organizadas por dificultad · Elige una canción para empezar</p>
+              <p class="text-xs sm:text-sm text-slate-400"><span id="lib-subtitle-count">37</span> partituras organizadas por dificultad · Incluye éxitos pop con 2 manos y acordes</p>
             </div>
           </div>
 
@@ -1359,6 +1385,303 @@
           ['G3', 2],
           ['C3', 3]
         ]
+      }),
+      // ==================== ÉXITOS MODERNOS (2 MANOS Y ACORDES) ====================
+      buildSong({
+        id: 'when-i-was-your-man-acomp',
+        title: 'When I Was Your Man (Acompañamiento)',
+        artist: 'Bruno Mars · Sin melodía',
+        level: 3,
+        category: 'Pop · Acompañamiento',
+        bpm: 73,
+        tags: ['bruno mars', 'pop', 'acordes', 'acompanamiento', 'sin melodia', 'balada', '2 manos'],
+        right: [
+          // Intro & Estrofa: Dm - F - C - G
+          [['D4', 'F4', 'A4'], 2], [['D4', 'F4', 'A4'], 2],
+          [['C4', 'F4', 'A4'], 2], [['C4', 'F4', 'A4'], 2],
+          [['C4', 'E4', 'G4'], 2], [['C4', 'E4', 'G4'], 2],
+          [['B3', 'D4', 'G4'], 2], [['B3', 'D4', 'G4'], 2],
+          // Pre-estribillo: Dm - F - C - G
+          [['D4', 'F4', 'A4'], 2], [['C4', 'F4', 'A4'], 2],
+          [['C4', 'E4', 'G4'], 2], [['B3', 'D4', 'G4'], 2],
+          // Estribillo: F - G - C - Em - Am - F - G - C
+          [['C4', 'F4', 'A4'], 1], [['C4', 'F4', 'A4'], 1],
+          [['B3', 'D4', 'G4'], 1], [['B3', 'D4', 'G4'], 1],
+          [['C4', 'E4', 'G4'], 1], [['B3', 'E4', 'G4'], 1],
+          [['C4', 'E4', 'A4'], 2],
+          [['C4', 'F4', 'A4'], 1], [['C4', 'F4', 'A4'], 1],
+          [['B3', 'D4', 'G4'], 1], [['B3', 'D4', 'G4'], 1],
+          [['C4', 'E4', 'G4'], 4]
+        ],
+        left: [
+          ['D3', 4], ['F3', 4], ['C3', 4], ['G3', 4],
+          ['D3', 2], ['F3', 2], ['C3', 2], ['G3', 2],
+          ['F3', 2], ['G3', 2], ['C3', 1], ['B2', 1], ['A2', 2],
+          ['F3', 2], ['G3', 2], ['C3', 4]
+        ]
+      }),
+      buildSong({
+        id: 'snowman-sia',
+        title: 'Snowman',
+        artist: 'Sia · Con melodía',
+        level: 3,
+        category: 'Pop',
+        bpm: 105,
+        tags: ['sia', 'snowman', 'pop', 'navidad', 'acordes', 'melodia', '2 manos'],
+        right: [
+          // "Don't cry snowman, not in front of me..."
+          ['G4', 1], ['E4', 1], ['E4', 0.5], ['D4', 0.5], ['C4', 1],
+          ['E4', 1], ['G4', 1], ['A4', 1], ['G4', 1],
+          ['E4', 1], ['E4', 0.5], ['D4', 0.5], ['C4', 1], ['D4', 1],
+          ['E4', 2], ['R', 2],
+          // "Who'll catch your tears if you can't catch me, darling..."
+          ['G4', 1], ['A4', 1], ['A4', 0.5], ['G4', 0.5], ['E4', 1],
+          ['G4', 1], ['A4', 1], ['C5', 1], ['A4', 1],
+          ['G4', 1], ['E4', 1], ['D4', 1], ['C4', 1],
+          ['C4', 2], ['R', 2],
+          // Estribillo: "I want you to know that I'm never leaving..."
+          ['C5', 1], ['C5', 0.5], ['B4', 0.5], ['A4', 1], ['G4', 1],
+          ['A4', 1], ['G4', 1], ['E4', 2],
+          ['F4', 1], ['G4', 1], ['A4', 1], ['G4', 1],
+          ['E4', 1], ['D4', 1], ['C4', 2]
+        ],
+        left: [
+          [['C3', 'E3', 'G3'], 4], [['E3', 'G3', 'B3'], 4],
+          [['A2', 'C3', 'E3'], 4], [['F3', 'A3', 'C4'], 4],
+          [['C3', 'E3', 'G3'], 4], [['A2', 'C3', 'E3'], 4],
+          [['F3', 'A3', 'C4'], 2], [['G3', 'B3', 'D4'], 2], [['C3', 'E3', 'G3'], 4],
+          [['F3', 'A3', 'C4'], 4], [['C3', 'E3', 'G3'], 4],
+          [['F3', 'A3', 'C4'], 2], [['G3', 'B3', 'D4'], 2], [['C3', 'E3', 'G3'], 4]
+        ]
+      }),
+      buildSong({
+        id: 'someone-like-you-acomp',
+        title: 'Someone Like You (Acompañamiento)',
+        artist: 'Adele · Sin melodía',
+        level: 3,
+        category: 'Pop · Acompañamiento',
+        bpm: 68,
+        tags: ['adele', 'pop', 'balada', 'arpegio', 'acompanamiento', '2 manos', 'negras'],
+        right: [
+          // A major arpeggio
+          ['A4', 0.5], ['C#5', 0.5], ['E5', 0.5], ['C#5', 0.5],
+          ['A4', 0.5], ['C#5', 0.5], ['E5', 0.5], ['C#5', 0.5],
+          // E/G# arpeggio
+          ['G#4', 0.5], ['B4', 0.5], ['E5', 0.5], ['B4', 0.5],
+          ['G#4', 0.5], ['B4', 0.5], ['E5', 0.5], ['B4', 0.5],
+          // F#m arpeggio
+          ['A4', 0.5], ['C#5', 0.5], ['F#5', 0.5], ['C#5', 0.5],
+          ['A4', 0.5], ['C#5', 0.5], ['F#5', 0.5], ['C#5', 0.5],
+          // D major arpeggio
+          ['A4', 0.5], ['D5', 0.5], ['F#5', 0.5], ['D5', 0.5],
+          ['A4', 0.5], ['D5', 0.5], ['F#5', 0.5], ['D5', 0.5],
+          // Final chord
+          [['A4', 'C#5', 'E5'], 4]
+        ],
+        left: [
+          ['A2', 4], ['G#2', 4], ['F#2', 4], ['D3', 4], ['A2', 4]
+        ]
+      }),
+      buildSong({
+        id: 'all-of-me-john-legend',
+        title: 'All of Me',
+        artist: 'John Legend · 2 Manos',
+        level: 3,
+        category: 'Pop',
+        bpm: 63,
+        tags: ['john legend', 'pop', 'balada', 'acordes', '2 manos'],
+        right: [
+          // "Cause all of me, loves all of you..."
+          ['G4', 0.5], ['A4', 0.5], ['G4', 1], ['E4', 2],
+          ['G4', 0.5], ['A4', 0.5], ['G4', 1], ['D4', 2],
+          ['E4', 0.5], ['G4', 0.5], ['A4', 1], ['G4', 1], ['E4', 1],
+          ['D4', 1], ['E4', 1], ['C4', 2],
+          // Acordes de estribillo
+          [['E4', 'G4', 'B4'], 2], [['C4', 'E4', 'G4'], 2],
+          [['G4', 'B4', 'D5'], 2], [['D4', 'F#4', 'A4'], 2],
+          [['E4', 'G4', 'B4'], 2], [['C4', 'E4', 'G4'], 2],
+          [['G4', 'B4', 'D5'], 4]
+        ],
+        left: [
+          ['E3', 4], ['C3', 4], ['G3', 4], ['D3', 4],
+          ['E3', 2], ['C3', 2], ['G3', 2], ['D3', 2],
+          ['E3', 2], ['C3', 2], ['G3', 4]
+        ]
+      }),
+      buildSong({
+        id: 'drivers-license-acomp',
+        title: 'Drivers License (Acompañamiento)',
+        artist: 'Olivia Rodrigo · Sin melodía',
+        level: 2,
+        category: 'Pop · Acompañamiento',
+        bpm: 72,
+        tags: ['olivia rodrigo', 'pop', 'acordes', 'acompanamiento', 'sin melodia', 'negras', '2 manos'],
+        right: [
+          // Bb - Gm - Eb - Bb (pulsos característicos)
+          [['Bb3', 'D4', 'F4'], 1], [['Bb3', 'D4', 'F4'], 1],
+          [['Bb3', 'D4', 'F4'], 1], [['Bb3', 'D4', 'F4'], 1],
+          [['Bb3', 'D4', 'G4'], 1], [['Bb3', 'D4', 'G4'], 1],
+          [['Bb3', 'D4', 'G4'], 1], [['Bb3', 'D4', 'G4'], 1],
+          [['Bb3', 'Eb4', 'G4'], 1], [['Bb3', 'Eb4', 'G4'], 1],
+          [['Bb3', 'Eb4', 'G4'], 1], [['Bb3', 'Eb4', 'G4'], 1],
+          [['C4', 'F4', 'A4'], 2], [['Bb3', 'D4', 'F4'], 2]
+        ],
+        left: [
+          ['Bb2', 4], ['G2', 4], ['Eb3', 4], ['F3', 2], ['Bb2', 2]
+        ]
+      }),
+      buildSong({
+        id: 'lovely-billie-eilish',
+        title: 'Lovely',
+        artist: 'Billie Eilish & Khalid',
+        level: 3,
+        category: 'Pop',
+        bpm: 115,
+        tags: ['billie eilish', 'khalid', 'pop', 'melodia', '2 manos', 'mi menor'],
+        right: [
+          ['E4', 1], ['G4', 1], ['B4', 1], ['G4', 1],
+          ['F#4', 1], ['G4', 1], ['F#4', 1], ['D4', 1],
+          ['E4', 1], ['G4', 1], ['B4', 1], ['C5', 1],
+          ['B4', 2], ['G4', 2],
+          [['C4', 'E4', 'G4'], 2], [['D4', 'F#4', 'A4'], 2],
+          [['E4', 'G4', 'B4'], 4]
+        ],
+        left: [
+          ['C3', 4], ['D3', 4], ['E3', 4], ['B2', 4],
+          ['C3', 2], ['D3', 2], ['E3', 4]
+        ]
+      }),
+      buildSong({
+        id: 'river-flows-in-you',
+        title: 'River Flows in You',
+        artist: 'Yiruma · 2 Manos',
+        level: 4,
+        category: 'Contemporánea',
+        bpm: 70,
+        tags: ['yiruma', 'piano', 'romantica', 'negras', '2 manos'],
+        right: [
+          ['A5', 0.5], ['G#5', 0.5], ['A5', 0.5], ['G#5', 0.5], ['A5', 0.5], ['E5', 0.5], ['A5', 0.5], ['D5', 0.5],
+          ['A5', 0.5], ['G#5', 0.5], ['A5', 0.5], ['G#5', 0.5], ['A5', 0.5], ['E5', 0.5], ['A5', 0.5], ['D5', 0.5],
+          ['A4', 0.5], ['B4', 0.5], ['C#5', 1], ['C#5', 0.5], ['D5', 0.5], ['E5', 1],
+          ['E5', 0.5], ['D5', 0.5], ['C#5', 1], ['B4', 1], ['A4', 1],
+          [['A4', 'C#5', 'E5'], 3]
+        ],
+        left: [
+          ['F#3', 2], ['D3', 2], ['A3', 2], ['E3', 2],
+          ['F#3', 2], ['D3', 2], ['A3', 2], ['E3', 2], ['A2', 3]
+        ]
+      }),
+      buildSong({
+        id: 'let-it-be-beatles',
+        title: 'Let It Be',
+        artist: 'The Beatles · Acordes y Melodía',
+        level: 2,
+        category: 'Pop / Rock',
+        bpm: 75,
+        tags: ['beatles', 'pop', 'rock', 'acordes', '2 manos'],
+        right: [
+          [['C4', 'E4', 'G4'], 2], [['B3', 'D4', 'G4'], 2],
+          [['C4', 'E4', 'A4'], 2], [['C4', 'F4', 'A4'], 2],
+          [['C4', 'E4', 'G4'], 2], [['B3', 'D4', 'G4'], 2],
+          [['C4', 'F4', 'A4'], 1], ['E4', 0.5], ['D4', 0.5], [['C4', 'E4', 'G4'], 2],
+          // Estribillo melodía
+          ['E5', 1], ['D5', 1], ['C5', 1], ['E5', 1],
+          ['G5', 1], ['A5', 0.5], ['G5', 0.5], ['E5', 1], ['D5', 1],
+          ['C5', 2], [['C4', 'E4', 'G4'], 2]
+        ],
+        left: [
+          ['C3', 2], ['G3', 2], ['A3', 2], ['F3', 2],
+          ['C3', 2], ['G3', 2], ['F3', 2], ['C3', 2],
+          ['A3', 2], ['G3', 2], ['F3', 2], ['C3', 2],
+          ['C3', 4]
+        ]
+      }),
+      buildSong({
+        id: 'a-thousand-years',
+        title: 'A Thousand Years',
+        artist: 'Christina Perri · 2 Manos',
+        level: 2,
+        category: 'Pop',
+        bpm: 96,
+        tags: ['christina perri', 'pop', 'balada', 'vals', 'acordes', '2 manos'],
+        right: [
+          ['F4', 1], ['F4', 1], ['F4', 1], ['D4', 1], ['C4', 2],
+          ['F4', 1], ['F4', 1], ['F4', 1], ['G4', 1], ['F4', 2],
+          ['A4', 1], ['G4', 1], ['F4', 1], ['D4', 1], ['C4', 2],
+          [['C4', 'F4', 'A4'], 3], [['D4', 'F4', 'Bb4'], 3],
+          [['C4', 'E4', 'G4'], 3], [['C4', 'F4', 'A4'], 3]
+        ],
+        left: [
+          ['Bb2', 3], ['F3', 3], ['G3', 3], ['D3', 3],
+          ['C3', 3], ['F3', 3], ['F3', 3], ['Bb2', 3],
+          ['C3', 3], ['F3', 3]
+        ]
+      }),
+      buildSong({
+        id: 'viva-la-vida-coldplay',
+        title: 'Viva La Vida',
+        artist: 'Coldplay · Acordes y Melodía',
+        level: 3,
+        category: 'Pop / Rock',
+        bpm: 138,
+        tags: ['coldplay', 'pop', 'rock', 'acordes', 'ritmo', '2 manos'],
+        right: [
+          [['C4', 'E4', 'G4'], 1], [['C4', 'E4', 'G4'], 1], [['C4', 'E4', 'G4'], 1], [['D4', 'F#4', 'A4'], 1],
+          [['D4', 'F#4', 'A4'], 1], [['D4', 'F#4', 'A4'], 1], [['D4', 'F#4', 'A4'], 2],
+          [['B3', 'D4', 'G4'], 1], [['B3', 'D4', 'G4'], 1], [['B3', 'D4', 'G4'], 1], [['B3', 'E4', 'G4'], 1],
+          [['B3', 'E4', 'G4'], 1], [['B3', 'E4', 'G4'], 1], [['B3', 'E4', 'G4'], 2],
+          // Melodía icónica
+          ['G4', 1], ['G4', 1], ['G4', 1], ['A4', 1],
+          ['A4', 1], ['A4', 1], ['F#4', 2],
+          ['B4', 1], ['B4', 1], ['B4', 1], ['G4', 1],
+          ['G4', 2], ['E4', 2]
+        ],
+        left: [
+          ['C3', 3], ['D3', 5], ['G3', 3], ['E3', 5],
+          ['C3', 4], ['D3', 4], ['G3', 4], ['E3', 4]
+        ]
+      }),
+      buildSong({
+        id: 'clocks-coldplay',
+        title: 'Clocks (Riff de Piano)',
+        artist: 'Coldplay · 2 Manos',
+        level: 4,
+        category: 'Pop / Rock',
+        bpm: 130,
+        tags: ['coldplay', 'clocks', 'arpegio', 'negras', 'pop', 'rock', '2 manos'],
+        right: [
+          // Eb major riff
+          ['Eb5', 0.5], ['Bb4', 0.5], ['G4', 0.5], ['Eb5', 0.5], ['Bb4', 0.5], ['G4', 0.5], ['Eb5', 0.5], ['Bb4', 0.5],
+          // Bbm riff (x2)
+          ['Db5', 0.5], ['Bb4', 0.5], ['F4', 0.5], ['Db5', 0.5], ['Bb4', 0.5], ['F4', 0.5], ['Db5', 0.5], ['Bb4', 0.5],
+          ['Db5', 0.5], ['Bb4', 0.5], ['F4', 0.5], ['Db5', 0.5], ['Bb4', 0.5], ['F4', 0.5], ['Db5', 0.5], ['Bb4', 0.5],
+          // Fm riff
+          ['C5', 0.5], ['Ab4', 0.5], ['F4', 0.5], ['C5', 0.5], ['Ab4', 0.5], ['F4', 0.5], ['C5', 0.5], ['Ab4', 0.5],
+          // Final chord
+          [['Eb4', 'G4', 'Bb4'], 4]
+        ],
+        left: [
+          ['Eb3', 4], ['Bb2', 4], ['Bb2', 4], ['F3', 4], ['Eb3', 4]
+        ]
+      }),
+      buildSong({
+        id: 'golden-hour-jvke',
+        title: 'Golden Hour (Intro)',
+        artist: 'JVKE · 2 Manos',
+        level: 4,
+        category: 'Pop',
+        bpm: 94,
+        tags: ['jvke', 'golden hour', 'pop', 'tiktok', 'arpegio', 'negras', '2 manos'],
+        right: [
+          ['C#5', 0.5], ['E5', 0.5], ['A5', 0.5], ['E5', 0.5], ['C#5', 0.5], ['E5', 0.5],
+          ['C#5', 0.5], ['E5', 0.5], ['G#5', 0.5], ['E5', 0.5], ['C#5', 0.5], ['E5', 0.5],
+          ['B4', 0.5], ['D#5', 0.5], ['F#5', 0.5], ['D#5', 0.5], ['B4', 0.5], ['D#5', 0.5],
+          ['B4', 0.5], ['E5', 0.5], ['G#5', 0.5], ['E5', 0.5], ['B4', 0.5], ['E5', 0.5],
+          [['A4', 'C#5', 'E5'], 3]
+        ],
+        left: [
+          ['A2', 3], ['G#2', 3], ['F#2', 3], ['E2', 3], ['A2', 3]
+        ]
       })
     ];
 
@@ -1423,13 +1746,17 @@
       completed: false,
       particles: [],
       keyLayout: {},
+      viewMinMidi: 48,
+      viewMaxMidi: 84,
+      keyboardRange: 'auto', // 'auto' | '2oct' | '3oct' | '4oct'
+      handMode: 'both',      // 'both' | 'R' | 'L'
       pixelsPerSecond: 185,
       lastFrameTime: 0,
       // Library UI state
       favorites: new Set(loadJSON(STORAGE_FAVS, [])),
       progressMap: loadJSON(STORAGE_PROGRESS, {}), // { songId: { bestAccuracy, completed } }
       libSearch: '',
-      libFilter: 'all', // 'all' | '1' | '2' | '3' | '4' | 'fav'
+      libFilter: 'all', // 'all' | 'pop' | '1' | '2' | '3' | '4' | 'fav'
       libSort: 'diff-asc'
     };
 
@@ -1437,6 +1764,8 @@
     const el = {
       currentSongPill: document.getElementById('current-song-pill'),
       btnLibrary: document.getElementById('btn-library'),
+      libCountBadge: document.getElementById('lib-count-badge'),
+      libSubtitleCount: document.getElementById('lib-subtitle-count'),
       libraryModal: document.getElementById('library-modal'),
       btnCloseLibrary: document.getElementById('btn-close-library'),
       libSearch: document.getElementById('lib-search'),
@@ -1480,6 +1809,8 @@
       progressText: document.getElementById('progress-text'),
       hitsDisplay: document.getElementById('hits-display'),
       streakDisplay: document.getElementById('streak-display'),
+      btnHandMode: document.getElementById('btn-hand-mode'),
+      keyboardRangeSelect: document.getElementById('keyboard-range-select'),
       btnWaitMode: document.getElementById('btn-wait-mode'),
       btnNotation: document.getElementById('btn-notation'),
       toastContainer: document.getElementById('toast-container'),
@@ -1655,10 +1986,16 @@
         }
 
         const source = micAudioCtx.createMediaStreamSource(micStream);
+        const highpass = micAudioCtx.createBiquadFilter();
+        highpass.type = 'highpass';
+        highpass.frequency.value = 75;
+        highpass.Q.value = 0.707;
+
         analyser = micAudioCtx.createAnalyser();
         analyser.fftSize = 8192;
         analyser.smoothingTimeConstant = 0.05;
-        source.connect(analyser);
+        source.connect(highpass);
+        highpass.connect(analyser);
 
         micTimeBuffer = new Float32Array(analyser.fftSize);
         micFreqBuffer = new Float32Array(analyser.frequencyBinCount);
@@ -1828,27 +2165,38 @@
     }
 
     /**
-     * Motor B: Polyphonic FFT Spectral Harmonic Detector (MIDI 36 to 96)
-     * Requires a TRUE local spectral maximum (crest, never a neighboring note's skirt),
-     * uses 35th-percentile local floor for chord separation, and suppresses overtones
-     * of louder fundamentals.
+     * Motor B: Iterative Harmonic Matching Pursuit Polyphonic Piano Detector (MIDI 36..84)
+     * 1. Extracts true local spectral peaks (crests within ±30 cents) and local noise floor.
+     * 2. Scores each pitch by its bass-compensated harmonic comb (1f, 2f, 3f, 4f, 5f),
+     *    so a real bass note (e.g. Do3) ALWAYS beats its own 2nd harmonic (Do4) even when
+     *    phone mics attenuate low frequencies.
+     * 3. Iteratively picks the strongest note and SUBTRACTS its harmonic template (1f..6f)
+     *    from the residual spectrum so Do3's overtones never light up Do4 or Sol4, while
+     *    true simultaneous chord notes (e.g. Mi3, Sol3, Mi4, Sol4) remain intact.
      */
     function detectPolyphonicFFT(freqDb, sampleRate, fftSize, snrThreshold) {
       const binHz = sampleRate / fftSize;
       const maxBin = freqDb.length - 2;
-      const rawDetected = [];
       const energyMap = new Map();
       const snrMap = new Map();
       const floorBuf = [];
 
+      // Precompute linear residual amplitude per bin (only keeping genuine local spectral crests)
+      const residAmp = new Float32Array(freqDb.length);
+      for (let b = 2; b <= maxBin; b++) {
+        const v = freqDb[b];
+        if (v > -78 && v >= freqDb[b - 1] && v >= freqDb[b + 1]) {
+          residAmp[b] = Math.pow(10, v / 20);
+        }
+      }
+
       const getPeakAndFloor = (targetHz) => {
-        if (targetHz >= sampleRate * 0.45) return { peak: -140, snr: 0, isLocalMax: false };
-        const lowHz = targetHz * 0.978;   // ~ -38 cents
-        const highHz = targetHz * 1.022;  // ~ +38 cents
+        if (targetHz >= sampleRate * 0.45) return { peak: -140, snr: 0, isLocalMax: false, bin: -1 };
+        const lowHz = targetHz * 0.980;   // ~ -35 cents
+        const highHz = targetHz * 1.020;  // ~ +35 cents
         const bStart = Math.max(2, Math.floor(lowHz / binHz));
         const bEnd = Math.min(maxBin, Math.ceil(highHz / binHz));
 
-        // Find highest bin in window AND verify whether a true local spectral peak exists
         let rawMax = -140;
         let bestPeak = -140;
         let bestPeakBin = -1;
@@ -1861,7 +2209,6 @@
           }
         }
 
-        // Parabolic interpolation check: ensure the true peak crest actually sits near targetHz
         let isLocalMax = false;
         if (bestPeakBin !== -1) {
           const y0 = freqDb[bestPeakBin - 1];
@@ -1871,12 +2218,10 @@
           const offset = Math.abs(denom) > 1e-6 ? Math.max(-0.5, Math.min(0.5, 0.5 * (y0 - y2) / denom)) : 0;
           const peakHz = (bestPeakBin + offset) * binHz;
           const centsErr = Math.abs(1200 * Math.log2(peakHz / targetHz));
-          if (centsErr <= 30) {
-            isLocalMax = true;
-          }
+          if (centsErr <= 30) isLocalMax = true;
         }
 
-        // Local noise floor (35th percentile of surrounding bins, excluding the peak window)
+        // Local noise floor (35th percentile of surrounding bins)
         floorBuf.length = 0;
         const floorLowStart = Math.max(1, Math.floor((targetHz * 0.78) / binHz));
         const floorLowEnd = Math.max(floorLowStart, bStart - 2);
@@ -1892,16 +2237,36 @@
           floor = floorBuf[Math.floor(floorBuf.length * 0.35)];
         }
 
-        const effectivePeak = isLocalMax ? bestPeak : rawMax;
         return {
-          peak: effectivePeak,
+          peak: isLocalMax ? bestPeak : rawMax,
           snr: isLocalMax ? (bestPeak - floor) : 0,
-          isLocalMax
+          isLocalMax,
+          bin: isLocalMax ? bestPeakBin : -1
         };
       };
 
-      // Check sub-60Hz handling rumble vs musical band (100-2000Hz)
-      const rumbleEnd = Math.min(maxBin, Math.max(2, Math.floor(60 / binHz)));
+      const getResidPeak = (targetHz) => {
+        if (targetHz >= sampleRate * 0.45) return 0;
+        const bStart = Math.max(2, Math.floor((targetHz * 0.980) / binHz));
+        const bEnd = Math.min(maxBin, Math.ceil((targetHz * 1.020) / binHz));
+        let best = 0;
+        for (let b = bStart; b <= bEnd; b++) {
+          if (residAmp[b] > best) best = residAmp[b];
+        }
+        return best;
+      };
+
+      const subtractHarmonic = (targetHz, amount) => {
+        if (targetHz >= sampleRate * 0.45 || amount <= 0) return;
+        const bStart = Math.max(2, Math.floor((targetHz * 0.978) / binHz));
+        const bEnd = Math.min(maxBin, Math.ceil((targetHz * 1.022) / binHz));
+        for (let b = bStart; b <= bEnd; b++) {
+          residAmp[b] = Math.max(0, residAmp[b] - amount);
+        }
+      };
+
+      // Check sub-65Hz handling rumble vs musical band (100-2000Hz)
+      const rumbleEnd = Math.min(maxBin, Math.max(2, Math.floor(65 / binHz)));
       let rumblePeak = -140;
       for (let b = 1; b <= rumbleEnd; b++) {
         if (freqDb[b] > rumblePeak) rumblePeak = freqDb[b];
@@ -1912,9 +2277,10 @@
       for (let b = musicStart; b <= musicEnd; b++) {
         if (freqDb[b] > musicPeak) musicPeak = freqDb[b];
       }
-      const isHandlingRumble = (rumblePeak - musicPeak) > 14;
+      const isHandlingRumble = (rumblePeak - musicPeak) > 12;
 
-      // Scan up to MAX_MIDI (C6) so high overtones (E6, G6, C7) never masquerade as lower notes
+      // Pre-evaluate static peak/SNR eligibility for MIDI 36..84 (C2..C6)
+      const eligible = [];
       for (let midi = 36; midi <= MAX_MIDI; midi++) {
         const f0 = midiToFreq(midi);
         const h1 = getPeakAndFloor(f0);
@@ -1925,63 +2291,97 @@
         energyMap.set(midi, noteEnergy);
         snrMap.set(midi, h1.snr);
 
-        // Require 2nd harmonic confirmation below D5 (kills 2*Re - Do ≈ Mi intermodulation ghost notes!)
-        const hasHarmonicSupport = (midi > 74) || (h2.isLocalMax && h2.snr >= 5.0 && h2.peak > -70);
-
-        // Must be a genuine local spectral peak with harmonic support
-        const hasFundamentalPeak = h1.isLocalMax && h1.peak > -60 && h1.snr >= 9.0 && hasHarmonicSupport;
-        const hasBassHarmonicPeak = (midi < 54) && h2.isLocalMax && h2.peak > -58 && h2.snr >= 11.5 && h1.peak > -72;
+        // Require 2nd harmonic confirmation below D5 (kills 2*Re - Do ≈ Mi intermodulation ghost notes)
+        const hasHarmonicSupport = (midi > 74) || (h2.isLocalMax && h2.snr >= 4.8 && h2.peak > -70);
+        const hasFundamentalPeak = h1.isLocalMax && h1.peak > -61 && h1.snr >= 8.5 && hasHarmonicSupport;
+        const hasBassHarmonicPeak = (midi < 54) && h2.isLocalMax && h2.peak > -58 && h2.snr >= 10.5 && h1.peak > -72;
         if (!hasFundamentalPeak && !hasBassHarmonicPeak) continue;
 
-        const combinedScore = h1.snr + 0.55 * Math.max(0, h2.snr) + 0.25 * Math.max(0, h3.snr);
-        if (combinedScore >= snrThreshold) {
-          rawDetected.push({
-            midi,
-            score: combinedScore,
-            energy: noteEnergy,
-            h1Peak: h1.peak,
-            snr: h1.snr,
-            h3Snr: h3.snr
-          });
-        }
+        const snrScore = h1.snr + 0.55 * Math.max(0, h2.snr) + 0.25 * Math.max(0, h3.snr);
+        if (snrScore < snrThreshold) continue;
+
+        eligible.push({ midi, f0, h1Peak: h1.peak, h2Peak: h2.peak, snr: h1.snr, snrScore, energy: noteEnergy });
       }
 
-      // Sort by fundamental energy descending for dominance & overtone filtering
-      rawDetected.sort((a, b) => b.h1Peak - a.h1Peak);
-      const loudestPeak = rawDetected.length ? rawDetected[0].h1Peak : -140;
-
-      // Natural piano harmonic intervals (semitones above fundamental):
-      // Octaves: 12 (2f), 24 (4f), 36 (8f) — very strong on piano bass notes (e.g. Do3 -> Do4)
-      // Non-octave overtones: 19 (3f), 28 (5f), 31 (6f), 34 (7f), 38 (9f)
-      const OCTAVE_OVERTONES = new Set([12, 24, 36]);
-      const NON_OCTAVE_OVERTONES = new Set([19, 28, 31, 34, 38]);
+      // Iterative Matching Pursuit: pick strongest harmonic comb, subtract its overtones, repeat up to 6 notes
       const detected = [];
+      const pickedMidis = new Set();
+      let firstCombScore = 0;
 
-      for (const cand of rawDetected) {
-        // Allow up to 22 dB dynamic spread across chord voices
-        if (cand.h1Peak < loudestPeak - 22) continue;
+      // Realistic piano harmonic subtraction ratios (k=2..6) relative to fundamental reference
+      const HARM_WEIGHTS = [1.0, 0.78, 0.52, 0.34, 0.22];
+      const SUB_RATIOS = [1.0, 1.0, 0.72, 0.50, 0.35, 0.24]; // k=1..6
 
-        let isOvertone = false;
-        for (const stronger of detected) {
-          const diff = cand.midi - stronger.midi;
-          // Suppress octave overtone (e.g. Do3 lighting up Do4) unless upper octave is clearly louder
-          if (OCTAVE_OVERTONES.has(diff) && cand.h1Peak <= stronger.h1Peak + 3) {
-            isOvertone = true;
-            break;
-          }
-          // Suppress weak non-octave overtones while preserving real chord voices (e.g. Do3 + Sol4 / Mi4)
-          if (NON_OCTAVE_OVERTONES.has(diff) && cand.h1Peak < stronger.h1Peak - 12 && cand.h3Snr < 9.5) {
-            isOvertone = true;
-            break;
+      for (let iter = 0; iter < 6; iter++) {
+        let bestCand = null;
+        let bestCombScore = 0;
+        let bestA1 = 0;
+        let bestA2 = 0;
+
+        for (const cand of eligible) {
+          if (pickedMidis.has(cand.midi)) continue;
+
+          const a1 = getResidPeak(cand.f0);
+          const a2 = getResidPeak(cand.f0 * 2);
+          const a3 = getResidPeak(cand.f0 * 3);
+          const a4 = getResidPeak(cand.f0 * 4);
+          const a5 = getResidPeak(cand.f0 * 5);
+
+          // Must still have meaningful remaining fundamental energy (prevents already-subtracted Do4 from firing!)
+          const minAmp = Math.pow(10, -61 / 20);
+          if (cand.midi >= 52 && a1 < minAmp) continue;
+          if (cand.midi < 52 && a1 < Math.pow(10, -72 / 20) && a2 < Math.pow(10, -58 / 20)) continue;
+
+          // Compensate smartphone mic low-frequency roll-off below 260 Hz (so Do3 beats its own 2nd harmonic Do4)
+          const bassBoost = cand.midi < 58 ? (1 + (58 - cand.midi) * 0.055) : 1.0;
+          const combScore = bassBoost * (
+            HARM_WEIGHTS[0] * a1 +
+            HARM_WEIGHTS[1] * a2 +
+            HARM_WEIGHTS[2] * a3 +
+            HARM_WEIGHTS[3] * a4 +
+            HARM_WEIGHTS[4] * a5
+          );
+
+          if (combScore > bestCombScore) {
+            bestCombScore = combScore;
+            bestCand = cand;
+            bestA1 = a1;
+            bestA2 = a2;
           }
         }
-        if (isOvertone) continue;
 
-        detected.push(cand);
-        if (detected.length >= 8) break;
+        if (!bestCand || bestCombScore <= 0) break;
+        if (iter === 0) {
+          firstCombScore = bestCombScore;
+        } else if (bestCombScore < firstCombScore * 0.14) {
+          // Remaining notes are far too weak compared to the main chord
+          break;
+        }
+
+        pickedMidis.add(bestCand.midi);
+        detected.push({
+          midi: bestCand.midi,
+          score: bestCand.snrScore,
+          energy: bestCand.energy,
+          h1Peak: bestCand.h1Peak,
+          snr: bestCand.snr
+        });
+
+        // Subtract this note's harmonic series (1f..6f) from residual spectrum
+        // Use max(a1, a2) as reference for bass notes whose f0 is attenuated by phone mics
+        const refAmp = bestCand.midi < 56 ? Math.max(bestA1, bestA2 * 0.98) : Math.max(bestA1, bestA2 * 0.85);
+        subtractHarmonic(bestCand.f0, bestA1 * 1.05); // Remove fundamental completely
+        for (let k = 2; k <= 6; k++) {
+          const hk = bestCand.f0 * k;
+          const currHk = getResidPeak(hk);
+          // For k=2 (octave harmonic like Do3 -> Do4), subtract generously so solo Do3 never lights up Do4
+          const subAmt = k === 2
+            ? Math.min(currHk, refAmp * 1.15)
+            : Math.min(currHk, refAmp * SUB_RATIOS[k - 1]);
+          subtractHarmonic(hk, subAmt);
+        }
       }
 
-      detected.sort((a, b) => b.score - a.score);
       const maxPeakSnr = detected.length ? Math.max(...detected.map(d => d.snr)) : 0;
       return { detected, energyMap, snrMap, isHandlingRumble, maxPeakSnr };
     }
@@ -2047,7 +2447,6 @@
         state.detectedHz = 0;
         state.micHeardMidis.clear();
         state.noteConfirmFrames.clear();
-        // Release latches that have been silent long enough
         for (const [key, latch] of state.noteLatches.entries()) {
           if (now - latch.lastSeenAt >= 90) {
             state.noteLatches.delete(key);
@@ -2067,7 +2466,7 @@
         return;
       }
 
-      // Motor B: Polyphonic FFT Harmonic Detector
+      // Motor B: Iterative Harmonic Matching Pursuit Polyphonic Detector
       const { detected: fftDetected, energyMap, snrMap, isHandlingRumble, maxPeakSnr } = detectPolyphonicFFT(
         micFreqBuffer,
         micAudioCtx.sampleRate,
@@ -2075,8 +2474,7 @@
         state.fftSnrThreshold
       );
 
-      // Broadband Percussive Impact / Phone-Movement Rejection:
-      // Distinguish real piano chords (sharp tonal peaks: maxPeakSnr >= 17 dB) from knocks/bumps (flat broadband noise).
+      // Broadband Percussive Impact / Phone-Movement Rejection
       let broadbandJumpCount = 0;
       for (const [m, e] of energyMap.entries()) {
         const prevE = state.notePrevEnergy.get(m);
@@ -2085,7 +2483,6 @@
         }
       }
 
-      // Update previous energy map for next frame
       const prevEnergySnapshot = new Map(state.notePrevEnergy);
       for (const [m, e] of energyMap.entries()) {
         state.notePrevEnergy.set(m, e);
@@ -2098,18 +2495,20 @@
         return;
       }
 
-      // Motor A: YIN (monophonic reinforcement)
-      const yin = detectPitchYIN(micTimeBuffer, micAudioCtx.sampleRate, state.noiseGate, state.yinThreshold);
-      const yinMidi = yin.freq ? freqToMidi(yin.freq) : null;
-
-      // Combine candidates from Motor A & Motor B
-      // Only accept YIN if FFT also sees a real local spectral peak at that pitch
-      const candidateMidis = new Set();
-      if (yinMidi !== null && (snrMap.get(yinMidi) ?? 0) >= 7.0) {
-        candidateMidis.add(yinMidi);
+      // Motor A: YIN only when monophonic (<= 1 FFT note), so YIN never injects garbage during chords
+      let yin = { freq: null, rms };
+      let yinMidi = null;
+      if (fftDetected.length <= 1) {
+        yin = detectPitchYIN(micTimeBuffer, micAudioCtx.sampleRate, state.noiseGate, state.yinThreshold);
+        yinMidi = yin.freq ? freqToMidi(yin.freq) : null;
       }
+
+      const candidateMidis = new Set();
       for (const item of fftDetected) {
         candidateMidis.add(item.midi);
+      }
+      if (fftDetected.length === 0 && yinMidi !== null && (snrMap.get(yinMidi) ?? 0) >= 8.0) {
+        candidateMidis.add(yinMidi);
       }
 
       // Update sustain-pedal latches: track minimum energy & release when note stops ringing
@@ -2227,18 +2626,63 @@
     // -------------------- 10. INTERACTIVE PIANO & LAYOUT --------------------
     const keyElements = new Map();
 
+    function computeViewRange() {
+      const activeNotes = state.notes.filter(n => state.handMode === 'both' || n.hand === state.handMode);
+      const midis = activeNotes.length ? activeNotes.map(n => n.midi) : [60, 72];
+      const songMin = Math.min(...midis);
+      const songMax = Math.max(...midis);
+
+      let minM = 48;
+      let maxM = 84;
+
+      if (state.keyboardRange === '2oct') {
+        // Center a comfortable 2-octave (25-semitone) window on the song's notes
+        const center = Math.round((songMin + songMax) / 2);
+        minM = Math.max(36, Math.min(60, Math.floor((center - 12) / 12) * 12));
+        maxM = minM + 24;
+      } else if (state.keyboardRange === '3oct') {
+        minM = songMin < 48 ? 36 : 48;
+        maxM = minM + 36;
+      } else if (state.keyboardRange === '4oct') {
+        minM = 36; // C2
+        maxM = 84; // C6
+      } else {
+        // 'auto': fit tightly around the song's actual notes so keys are as wide as possible!
+        minM = Math.max(36, songMin - 2);
+        maxM = Math.min(84, songMax + 2);
+        // Ensure at least ~2 octaves (24 semitones) so keys don't look giant on 5-note exercises
+        while (maxM - minM < 24) {
+          if (minM > 36) minM--;
+          if (maxM - minM < 24 && maxM < 84) maxM++;
+        }
+        // On desktop / landscape wide screens, allow slightly wider padding
+        const isLandscapeWide = window.innerWidth >= 900;
+        if (isLandscapeWide && maxM - minM < 30) {
+          minM = Math.max(36, minM - 3);
+          maxM = Math.min(84, maxM + 3);
+        }
+      }
+
+      // Snap endpoints to white keys so piano edges always look clean
+      if (isBlackKey(minM) && minM > 36) minM--;
+      if (isBlackKey(maxM) && maxM < 84) maxM++;
+
+      state.viewMinMidi = minM;
+      state.viewMaxMidi = maxM;
+    }
+
     function computeKeyLayout(totalWidth) {
       const whiteMidis = [];
-      for (let m = MIN_MIDI; m <= MAX_MIDI; m++) {
+      for (let m = state.viewMinMidi; m <= state.viewMaxMidi; m++) {
         if (!isBlackKey(m)) whiteMidis.push(m);
       }
 
-      const whiteWidth = totalWidth / whiteMidis.length;
+      const whiteWidth = totalWidth / Math.max(1, whiteMidis.length);
       const blackWidth = whiteWidth * 0.62;
       const layout = {};
 
       let whiteIndex = 0;
-      for (let m = MIN_MIDI; m <= MAX_MIDI; m++) {
+      for (let m = state.viewMinMidi; m <= state.viewMaxMidi; m++) {
         if (!isBlackKey(m)) {
           layout[m] = { x: whiteIndex * whiteWidth, w: whiteWidth, isBlack: false };
           whiteIndex++;
@@ -2250,13 +2694,14 @@
     }
 
     function buildPianoDOM() {
+      computeViewRange();
       el.pianoContainer.innerHTML = '';
       keyElements.clear();
 
       const width = el.pianoContainer.clientWidth || window.innerWidth;
       state.keyLayout = computeKeyLayout(width);
 
-      for (let m = MIN_MIDI; m <= MAX_MIDI; m++) {
+      for (let m = state.viewMinMidi; m <= state.viewMaxMidi; m++) {
         const info = state.keyLayout[m];
         const keyDiv = document.createElement('div');
         keyDiv.dataset.midi = m;
@@ -2522,6 +2967,7 @@
       el.readyHint.classList.toggle('hidden', autoPlay);
 
       updatePlayButtonUI();
+      buildPianoDOM();
       updateWaitingKeysVisual();
     }
 
@@ -2590,6 +3036,7 @@
     function renderFilterPills() {
       const counts = {
         all: SONGS.length,
+        pop: SONGS.filter(s => s.hasTwoHands || normalizeText(s.category).includes('pop')).length,
         1: SONGS.filter(s => s.level === 1).length,
         2: SONGS.filter(s => s.level === 2).length,
         3: SONGS.filter(s => s.level === 3).length,
@@ -2597,8 +3044,12 @@
         fav: state.favorites.size
       };
 
+      if (el.libCountBadge) el.libCountBadge.textContent = String(SONGS.length);
+      if (el.libSubtitleCount) el.libSubtitleCount.textContent = String(SONGS.length);
+
       const pills = [
         { id: 'all', label: `Todas (${counts.all})`, activeCls: 'bg-cyan-500/20 border-cyan-400 text-cyan-200' },
+        { id: 'pop', label: `🎹 Pop / 2 Manos (${counts.pop})`, activeCls: 'bg-fuchsia-500/20 border-fuchsia-400 text-fuchsia-200' },
         { id: '1', label: `Principiante (${counts[1]})`, activeCls: 'bg-emerald-500/20 border-emerald-400 text-emerald-200' },
         { id: '2', label: `Fácil (${counts[2]})`, activeCls: 'bg-sky-500/20 border-sky-400 text-sky-200' },
         { id: '3', label: `Intermedio (${counts[3]})`, activeCls: 'bg-amber-500/20 border-amber-400 text-amber-200' },
@@ -2695,6 +3146,7 @@
       // Filter songs while preserving original index
       let items = SONGS.map((song, idx) => ({ song, idx })).filter(({ song }) => {
         if (state.libFilter === 'fav' && !state.favorites.has(song.id)) return false;
+        if (state.libFilter === 'pop' && !(song.hasTwoHands || normalizeText(song.category).includes('pop'))) return false;
         if (['1', '2', '3', '4'].includes(state.libFilter) && String(song.level) !== state.libFilter) return false;
 
         if (query) {
@@ -2825,8 +3277,18 @@
           }
         }
 
+        const isHandActive = (n) => state.handMode === 'both' || n.hand === state.handMode;
+
         if (state.waitMode) {
-          const dueNotes = state.notes.filter(n => !n.hit && state.songTime >= n.time);
+          // Auto-mark inactive hand notes as passed when practicing a single hand
+          if (state.handMode !== 'both') {
+            for (const n of state.notes) {
+              if (!n.hit && !isHandActive(n) && state.songTime >= n.time) {
+                n.hit = true;
+              }
+            }
+          }
+          const dueNotes = state.notes.filter(n => !n.hit && isHandActive(n) && state.songTime >= n.time);
           if (dueNotes.length > 0) {
             const earliestTime = Math.min(...dueNotes.map(n => n.time));
             state.songTime = earliestTime;
@@ -2842,7 +3304,7 @@
           }
         } else {
           for (const note of state.notes) {
-            if (!note.hit && !note.missed && state.songTime > note.time + 0.35) {
+            if (!note.hit && !note.missed && isHandActive(note) && state.songTime > note.time + 0.35) {
               note.missed = true;
               state.streak = 0;
               el.streakDisplay.textContent = '0';
@@ -2856,13 +3318,14 @@
       }
 
       // 3. Update Expected Note / Chord & Progress UI
-      const nextNote = state.notes.find(n => !n.hit && !n.missed);
+      const isHandActiveUI = (n) => state.handMode === 'both' || n.hand === state.handMode;
+      const nextNote = state.notes.find(n => !n.hit && !n.missed && isHandActiveUI(n));
       let expectedStr = '✓';
       if (state.isWaiting && state.waitingNotes.length) {
         expectedStr = formatNoteGroup(state.waitingNotes);
       } else if (nextNote) {
         const nextGroup = state.notes.filter(
-          n => !n.hit && !n.missed && Math.abs(n.time - nextNote.time) <= 0.08
+          n => !n.hit && !n.missed && isHandActiveUI(n) && Math.abs(n.time - nextNote.time) <= 0.08
         );
         expectedStr = formatNoteGroup(nextGroup);
       }
@@ -2898,7 +3361,7 @@
       }
 
       // Vertical key guide lanes
-      for (let m = MIN_MIDI; m <= MAX_MIDI; m++) {
+      for (let m = state.viewMinMidi; m <= state.viewMaxMidi; m++) {
         const info = state.keyLayout[m];
         if (!info) continue;
         if (!info.isBlack) {
@@ -2913,7 +3376,7 @@
           ctx.fillRect(info.x, 0, info.w, H);
         }
 
-        if (state.activeInputNotes.has(m) || (state.micActive && state.detectedMidi === m)) {
+        if (state.activeInputNotes.has(m) || (state.micActive && state.micHeardMidis.has(m))) {
           const laneGrad = ctx.createLinearGradient(0, H, 0, H * 0.35);
           laneGrad.addColorStop(0, info.isBlack ? 'rgba(217, 70, 239, 0.34)' : 'rgba(34, 211, 238, 0.25)');
           laneGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
@@ -2993,6 +3456,9 @@
         }
 
         ctx.save();
+        if (!isHandActiveUI(note)) {
+          ctx.globalAlpha = 0.22;
+        }
         if (isWaitingNote) {
           ctx.shadowColor = info.isBlack
             ? (isLeft ? '#f59e0b' : '#d946ef')
@@ -3138,6 +3604,35 @@
     });
     el.btnCalibrate.addEventListener('click', startNoiseCalibration);
     el.btnSkip.addEventListener('click', skipCurrentWaitingNotes);
+
+    el.btnHandMode.addEventListener('click', () => {
+      const order = ['both', 'R', 'L'];
+      const next = order[(order.indexOf(state.handMode) + 1) % order.length];
+      state.handMode = next;
+      if (next === 'both') {
+        el.btnHandMode.textContent = '👐 Ambas';
+        el.btnHandMode.className = 'px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-200 transition cursor-pointer';
+      } else if (next === 'R') {
+        el.btnHandMode.textContent = '👉 Derecha';
+        el.btnHandMode.className = 'px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-cyan-500/40 bg-cyan-500/20 text-cyan-200 transition cursor-pointer';
+      } else {
+        el.btnHandMode.textContent = '👈 Izquierda';
+        el.btnHandMode.className = 'px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-emerald-500/40 bg-emerald-500/20 text-emerald-200 transition cursor-pointer';
+      }
+      state.isWaiting = false;
+      state.waitingNotes = [];
+      el.waitBanner.classList.add('hidden');
+      el.btnSkip.classList.add('hidden');
+      el.btnSkip.classList.remove('flex');
+      buildPianoDOM();
+      updateWaitingKeysVisual();
+    });
+
+    el.keyboardRangeSelect.addEventListener('change', (e) => {
+      state.keyboardRange = e.target.value;
+      buildPianoDOM();
+      updateWaitingKeysVisual();
+    });
 
     el.btnWaitMode.addEventListener('click', () => {
       state.waitMode = !state.waitMode;
