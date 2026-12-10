@@ -340,12 +340,19 @@
         </button>
       </div>
 
-      <!-- Interactive Progress Bar -->
-      <div class="flex-1 min-w-[140px] max-w-md flex items-center gap-2.5">
+      <!-- Interactive Progress Bar + A-B Loop -->
+      <div class="flex-1 min-w-[150px] max-w-md flex items-center gap-2">
         <div id="progress-container" class="relative flex-1 h-2.5 bg-slate-800 rounded-full overflow-hidden cursor-pointer group" title="Haz clic para saltar a cualquier punto">
+          <div id="loop-region" class="hidden absolute top-0 bottom-0 bg-fuchsia-500/35 border-x-2 border-fuchsia-400 pointer-events-none"></div>
           <div id="progress-fill" class="h-full w-0 bg-gradient-to-r from-cyan-400 to-emerald-400 rounded-full transition-all duration-100"></div>
         </div>
-        <span id="progress-text" class="font-mono text-xs text-slate-400 min-w-[36px] text-right">0%</span>
+        <span id="progress-text" class="font-mono text-xs text-slate-400 min-w-[34px] text-right">0%</span>
+        <button id="btn-loop-ab" class="px-2 py-1 rounded-lg text-[11px] font-bold border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-300 transition cursor-pointer shrink-0" title="Bucle A-B: pulsa para marcar inicio A, otra vez para fin B, otra vez para quitar">
+          A–B
+        </button>
+        <button id="btn-metronome" class="px-2 py-1 rounded-lg text-[11px] font-bold border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-300 transition cursor-pointer shrink-0" title="Metrónomo (pulsa para activar/desactivar)">
+          🥁
+        </button>
       </div>
 
       <!-- Stats & Quick Toggles -->
@@ -481,11 +488,20 @@
             </div>
           </div>
 
-          <button id="btn-close-library" class="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 transition cursor-pointer" title="Cerrar biblioteca">
-            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
+          <div class="flex items-center gap-2">
+            <label for="midi-file-input" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/40 text-violet-200 font-semibold text-xs sm:text-sm transition active:scale-95 cursor-pointer" title="Importa cualquier canción en formato .mid o .midi">
+              <span>📂</span>
+              <span class="hidden sm:inline">Importar .MIDI</span>
+              <span class="sm:hidden">.MIDI</span>
+            </label>
+            <input id="midi-file-input" type="file" accept=".mid,.midi,audio/midi" class="hidden" />
+
+            <button id="btn-close-library" class="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 transition cursor-pointer" title="Cerrar biblioteca">
+              <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
         </div>
 
         <!-- Search + Sort Row -->
@@ -1688,6 +1704,7 @@
     // -------------------- 3. LOCALSTORAGE PERSISTENCE --------------------
     const STORAGE_FAVS = 'pianoflow_favorites_v1';
     const STORAGE_PROGRESS = 'pianoflow_progress_v1';
+    const STORAGE_SETTINGS = 'pianoflow_settings_v1';
 
     function loadJSON(key, fallback) {
       try {
@@ -1706,6 +1723,19 @@
       }
     }
 
+    const savedSettings = loadJSON(STORAGE_SETTINGS, {});
+
+    function persistSettings() {
+      saveJSON(STORAGE_SETTINGS, {
+        notation: state.notation,
+        octaveTolerance: state.octaveTolerance,
+        noiseGate: state.noiseGate,
+        fftSnrThreshold: state.fftSnrThreshold,
+        yinThreshold: state.yinThreshold,
+        keyboardRange: state.keyboardRange
+      });
+    }
+
     // -------------------- 4. APPLICATION STATE --------------------
     const state = {
       currentSongIndex: 1,
@@ -1715,14 +1745,14 @@
       isWaiting: false,
       waitingNotes: [],
       waitMode: true,
-      notation: 'latin',
+      notation: savedSettings.notation || 'latin',
       speed: 1.0,
       synthVolume: 0.75,
-      octaveTolerance: true,
+      octaveTolerance: savedSettings.octaveTolerance !== undefined ? savedSettings.octaveTolerance : true,
       guideAudio: false,
-      noiseGate: 0.042,
-      yinThreshold: 0.16,
-      fftSnrThreshold: 16.5,
+      noiseGate: typeof savedSettings.noiseGate === 'number' ? savedSettings.noiseGate : 0.042,
+      yinThreshold: typeof savedSettings.yinThreshold === 'number' ? savedSettings.yinThreshold : 0.16,
+      fftSnrThreshold: typeof savedSettings.fftSnrThreshold === 'number' ? savedSettings.fftSnrThreshold : 16.5,
       requiredStableFrames: 2,
       micActive: false,
       detectedMidi: null,
@@ -1748,8 +1778,12 @@
       keyLayout: {},
       viewMinMidi: 48,
       viewMaxMidi: 84,
-      keyboardRange: 'auto', // 'auto' | '2oct' | '3oct' | '4oct'
+      keyboardRange: savedSettings.keyboardRange || 'auto', // 'auto' | '2oct' | '3oct' | '4oct'
       handMode: 'both',      // 'both' | 'R' | 'L'
+      loopA: null,
+      loopB: null,
+      metronome: false,
+      lastMetronomeBeat: -1,
       pixelsPerSecond: 185,
       lastFrameTime: 0,
       // Library UI state
@@ -1766,6 +1800,7 @@
       btnLibrary: document.getElementById('btn-library'),
       libCountBadge: document.getElementById('lib-count-badge'),
       libSubtitleCount: document.getElementById('lib-subtitle-count'),
+      midiFileInput: document.getElementById('midi-file-input'),
       libraryModal: document.getElementById('library-modal'),
       btnCloseLibrary: document.getElementById('btn-close-library'),
       libSearch: document.getElementById('lib-search'),
@@ -1805,8 +1840,11 @@
       vuBar: document.getElementById('vu-bar'),
       btnSkip: document.getElementById('btn-skip'),
       progressContainer: document.getElementById('progress-container'),
+      loopRegion: document.getElementById('loop-region'),
       progressFill: document.getElementById('progress-fill'),
       progressText: document.getElementById('progress-text'),
+      btnLoopAB: document.getElementById('btn-loop-ab'),
+      btnMetronome: document.getElementById('btn-metronome'),
       hitsDisplay: document.getElementById('hits-display'),
       streakDisplay: document.getElementById('streak-display'),
       btnHandMode: document.getElementById('btn-hand-mode'),
@@ -1897,42 +1935,77 @@
       return synthAudioCtx;
     }
 
-    function playSynthNote(midi, duration = 0.5, velocity = 0.25) {
+    function playSynthNote(midi, duration = 0.55, velocity = 0.28) {
       if (state.synthVolume <= 0.01) return;
       const ac = ensureSynthContext();
       if (!ac) return;
 
       const now = ac.currentTime;
       const freq = midiToFreq(midi);
-      const gainVal = Math.max(0.001, velocity * state.synthVolume * 0.45);
+      const dur = Math.max(0.2, duration);
+      const gainVal = Math.max(0.001, velocity * state.synthVolume * 0.42);
+
+      // Warm hammer-strike lowpass filter envelope
+      const filter = ac.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(Math.min(7000, freq * 5.2), now);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(400, freq * 1.65), now + Math.min(0.65, dur));
+      filter.Q.value = 0.9;
 
       const master = ac.createGain();
       master.gain.setValueAtTime(0.0001, now);
-      master.gain.exponentialRampToValueAtTime(gainVal, now + 0.012);
-      master.gain.exponentialRampToValueAtTime(gainVal * 0.45, now + Math.min(0.18, duration * 0.5));
-      master.gain.exponentialRampToValueAtTime(0.0001, now + Math.max(0.15, duration));
+      master.gain.exponentialRampToValueAtTime(gainVal, now + 0.008);
+      master.gain.exponentialRampToValueAtTime(gainVal * 0.42, now + Math.min(0.24, dur * 0.55));
+      master.gain.exponentialRampToValueAtTime(0.0001, now + dur + 0.14);
 
       const osc1 = ac.createOscillator();
       osc1.type = 'triangle';
       osc1.frequency.setValueAtTime(freq, now);
 
+      const osc1b = ac.createOscillator();
+      osc1b.type = 'sawtooth';
+      osc1b.frequency.setValueAtTime(freq * 1.0012, now); // subtle string unison detune
+      const osc1bGain = ac.createGain();
+      osc1bGain.gain.setValueAtTime(0.14, now);
+
       const osc2 = ac.createOscillator();
       osc2.type = 'sine';
       osc2.frequency.setValueAtTime(freq * 2, now);
-
       const osc2Gain = ac.createGain();
-      osc2Gain.gain.setValueAtTime(0.22, now);
+      osc2Gain.gain.setValueAtTime(0.24, now);
 
-      osc1.connect(master);
+      osc1.connect(filter);
+      osc1b.connect(osc1bGain);
+      osc1bGain.connect(filter);
       osc2.connect(osc2Gain);
-      osc2Gain.connect(master);
+      osc2Gain.connect(filter);
+      filter.connect(master);
       master.connect(ac.destination);
 
       osc1.start(now);
+      osc1b.start(now);
       osc2.start(now);
-      const stopAt = now + Math.max(0.18, duration) + 0.05;
+      const stopAt = now + dur + 0.18;
       osc1.stop(stopAt);
+      osc1b.stop(stopAt);
       osc2.stop(stopAt);
+    }
+
+    function playMetronomeClick(accent = false) {
+      const ac = ensureSynthContext();
+      if (!ac) return;
+      const now = ac.currentTime;
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(accent ? 1320 : 880, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(accent ? 0.18 : 0.11, now + 0.003);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start(now);
+      osc.stop(now + 0.05);
     }
 
     // -------------------- 8. MICROPHONE & HYBRID DUAL ENGINE (YIN + POLYPHONIC FFT) --------------------
@@ -2245,10 +2318,12 @@
         };
       };
 
-      const getResidPeak = (targetHz) => {
+      const getResidPeak = (targetHz, stretchSharp = false) => {
         if (targetHz >= sampleRate * 0.45) return 0;
-        const bStart = Math.max(2, Math.floor((targetHz * 0.980) / binHz));
-        const bEnd = Math.min(maxBin, Math.ceil((targetHz * 1.020) / binHz));
+        const lowMult = stretchSharp ? 0.976 : 0.980;
+        const highMult = stretchSharp ? 1.028 : 1.020; // acoustic piano upper partials stretch slightly sharp
+        const bStart = Math.max(2, Math.floor((targetHz * lowMult) / binHz));
+        const bEnd = Math.min(maxBin, Math.ceil((targetHz * highMult) / binHz));
         let best = 0;
         for (let b = bStart; b <= bEnd; b++) {
           if (residAmp[b] > best) best = residAmp[b];
@@ -2321,11 +2396,11 @@
         for (const cand of eligible) {
           if (pickedMidis.has(cand.midi)) continue;
 
-          const a1 = getResidPeak(cand.f0);
-          const a2 = getResidPeak(cand.f0 * 2);
-          const a3 = getResidPeak(cand.f0 * 3);
-          const a4 = getResidPeak(cand.f0 * 4);
-          const a5 = getResidPeak(cand.f0 * 5);
+          const a1 = getResidPeak(cand.f0, false);
+          const a2 = getResidPeak(cand.f0 * 2, false);
+          const a3 = getResidPeak(cand.f0 * 3, true);
+          const a4 = getResidPeak(cand.f0 * 4, true);
+          const a5 = getResidPeak(cand.f0 * 5, true);
 
           // Must still have meaningful remaining fundamental energy (prevents already-subtracted Do4 from firing!)
           const minAmp = Math.pow(10, -61 / 20);
@@ -2548,11 +2623,13 @@
       state.detectedHz = primaryHz;
 
       if (primaryMidi !== null) {
-        const displayNotes = Array.from(candidateMidis).slice(0, 4).map(m => formatNote(m)).join(' ');
-        el.detectedDisplay.textContent = formatNote(primaryMidi);
+        const heardArr = Array.from(candidateMidis);
+        const heardChord = detectChordName(heardArr);
+        const displayNotes = heardChord || heardArr.slice(0, 4).map(m => formatNote(m)).join(' ');
+        el.detectedDisplay.textContent = heardChord || formatNote(primaryMidi);
         el.detectedHz.textContent = `${primaryHz} Hz`;
         el.diagHeard.textContent = `${displayNotes} (${primaryHz} Hz)`;
-        el.diagHint.textContent = 'Detectando';
+        el.diagHint.textContent = heardChord ? `Acorde ${heardChord}` : 'Detectando';
         el.diagHint.className = 'text-[11px] font-semibold text-cyan-300 min-w-[78px] truncate';
       } else {
         el.detectedDisplay.textContent = '—';
@@ -2560,10 +2637,11 @@
         el.diagHeard.textContent = '—';
       }
 
-      // Track confirmation frames per candidate
-      for (const midi of Array.from(state.noteConfirmFrames.keys())) {
+      // Track confirmation frames per candidate (with 1-frame grace decay so chord voices don't flicker)
+      for (const [midi, cnt] of Array.from(state.noteConfirmFrames.entries())) {
         if (!candidateMidis.has(midi)) {
-          state.noteConfirmFrames.delete(midi);
+          if (cnt <= 1) state.noteConfirmFrames.delete(midi);
+          else state.noteConfirmFrames.set(midi, cnt - 1);
         }
       }
 
@@ -2938,7 +3016,173 @@
       updateWaitingKeysVisual();
     }
 
-    // -------------------- 12. SONG MANAGEMENT --------------------
+    // -------------------- 12. SONG MANAGEMENT & MIDI FILE IMPORT --------------------
+    function parseMidiFile(arrayBuffer, fileName) {
+      const view = new DataView(arrayBuffer);
+      let pos = 0;
+      const readStr = (len) => {
+        let s = '';
+        for (let i = 0; i < len; i++) s += String.fromCharCode(view.getUint8(pos++));
+        return s;
+      };
+      const readU16 = () => { const v = view.getUint16(pos); pos += 2; return v; };
+      const readU32 = () => { const v = view.getUint32(pos); pos += 4; return v; };
+      const readVLQ = () => {
+        let val = 0;
+        while (pos < view.byteLength) {
+          const b = view.getUint8(pos++);
+          val = (val << 7) | (b & 0x7f);
+          if ((b & 0x80) === 0) break;
+        }
+        return val;
+      };
+
+      if (readStr(4) !== 'MThd') throw new Error('No es un archivo MIDI válido');
+      const hdrLen = readU32();
+      readU16(); // format
+      const numTracks = readU16();
+      const division = readU16();
+      pos = 8 + hdrLen;
+      const ticksPerBeat = (division & 0x8000) ? 480 : division;
+
+      const rawEvents = [];
+      for (let t = 0; t < numTracks && pos + 8 <= view.byteLength; t++) {
+        if (readStr(4) !== 'MTrk') break;
+        const trkLen = readU32();
+        const trkEnd = Math.min(view.byteLength, pos + trkLen);
+        let tick = 0;
+        let runningStatus = 0;
+
+        while (pos < trkEnd) {
+          tick += readVLQ();
+          if (pos >= trkEnd) break;
+          let status = view.getUint8(pos);
+          if (status < 0x80) {
+            status = runningStatus;
+          } else {
+            pos++;
+            if (status < 0xf0) runningStatus = status;
+          }
+
+          if (status === 0xff) {
+            const metaType = view.getUint8(pos++);
+            const len = readVLQ();
+            if (metaType === 0x51 && len === 3) {
+              const usPerBeat = (view.getUint8(pos) << 16) | (view.getUint8(pos + 1) << 8) | view.getUint8(pos + 2);
+              rawEvents.push({ tick, type: 'tempo', usPerBeat });
+            }
+            pos += len;
+          } else if (status === 0xf0 || status === 0xf7) {
+            const len = readVLQ();
+            pos += len;
+          } else {
+            const cmd = status & 0xf0;
+            const ch = status & 0x0f;
+            if (cmd === 0x90 || cmd === 0x80) {
+              const note = view.getUint8(pos++);
+              const vel = view.getUint8(pos++);
+              if (ch !== 9) { // Ignore percussion channel 10
+                rawEvents.push({ tick, type: (cmd === 0x90 && vel > 0) ? 'on' : 'off', midi: note, track: t });
+              }
+            } else if (cmd === 0xc0 || cmd === 0xd0) {
+              pos += 1;
+            } else {
+              pos += 2;
+            }
+          }
+        }
+        pos = trkEnd;
+      }
+
+      rawEvents.sort((a, b) => a.tick - b.tick);
+      let currentUsPerBeat = 500000; // 120 BPM default
+      let firstBpm = 120;
+      let gotTempo = false;
+      let lastTick = 0;
+      let currentSec = 1.6; // lead-in
+      const activeNotes = new Map();
+      const notes = [];
+      let noteId = 0;
+
+      for (const ev of rawEvents) {
+        const dtTicks = ev.tick - lastTick;
+        currentSec += (dtTicks / ticksPerBeat) * (currentUsPerBeat / 1e6);
+        lastTick = ev.tick;
+
+        if (ev.type === 'tempo') {
+          currentUsPerBeat = ev.usPerBeat;
+          if (!gotTempo) {
+            firstBpm = Math.max(40, Math.min(220, Math.round(60000000 / ev.usPerBeat)));
+            gotTempo = true;
+          }
+        } else if (ev.type === 'on') {
+          const clampedMidi = Math.max(36, Math.min(84, ev.midi));
+          const key = `${ev.track}_${ev.midi}`;
+          activeNotes.set(key, { midi: clampedMidi, startSec: currentSec });
+        } else if (ev.type === 'off') {
+          const key = `${ev.track}_${ev.midi}`;
+          const open = activeNotes.get(key);
+          if (open) {
+            activeNotes.delete(key);
+            notes.push({
+              id: noteId++,
+              midi: open.midi,
+              time: open.startSec,
+              duration: Math.max(0.16, Math.min(4.0, currentSec - open.startSec)),
+              hand: open.midi < 60 ? 'L' : 'R',
+              hit: false,
+              missed: false,
+              guidePlayed: false
+            });
+          }
+        }
+      }
+
+      if (notes.length === 0) throw new Error('No se encontraron notas de piano en el MIDI');
+      notes.sort((a, b) => a.time - b.time || a.midi - b.midi);
+      const totalDuration = Math.max(...notes.map(n => n.time + n.duration)) + 1.2;
+      const cleanTitle = fileName.replace(/\.(mid|midi)$/i, '').replace(/[_-]+/g, ' ').trim() || 'MIDI Importado';
+
+      return {
+        id: 'midi-' + Date.now(),
+        title: cleanTitle,
+        artist: 'Archivo MIDI importado',
+        level: 3,
+        category: 'MIDI Importado',
+        bpm: firstBpm,
+        tags: ['midi', 'importado', 'personalizado'],
+        hasTwoHands: notes.some(n => n.hand === 'L') && notes.some(n => n.hand === 'R'),
+        totalDuration,
+        noteCount: notes.length,
+        notes
+      };
+    }
+
+    function updateLoopUI() {
+      const song = SONGS[state.currentSongIndex];
+      if (!song || !el.loopRegion || !el.btnLoopAB) return;
+      if (state.loopA !== null && state.loopB !== null) {
+        const leftPct = Math.max(0, Math.min(100, (state.loopA / song.totalDuration) * 100));
+        const widthPct = Math.max(1, Math.min(100 - leftPct, ((state.loopB - state.loopA) / song.totalDuration) * 100));
+        el.loopRegion.style.left = `${leftPct}%`;
+        el.loopRegion.style.width = `${widthPct}%`;
+        el.loopRegion.classList.remove('hidden');
+        el.btnLoopAB.textContent = 'A–B ✓';
+        el.btnLoopAB.className = 'px-2 py-1 rounded-lg text-[11px] font-bold border border-fuchsia-400/70 bg-fuchsia-500/25 text-fuchsia-200 transition cursor-pointer shrink-0';
+      } else if (state.loopA !== null) {
+        const leftPct = Math.max(0, Math.min(100, (state.loopA / song.totalDuration) * 100));
+        el.loopRegion.style.left = `${leftPct}%`;
+        el.loopRegion.style.width = '2px';
+        el.loopRegion.classList.remove('hidden');
+        el.btnLoopAB.textContent = 'A→?';
+        el.btnLoopAB.className = 'px-2 py-1 rounded-lg text-[11px] font-bold border border-amber-400/70 bg-amber-500/20 text-amber-200 transition cursor-pointer shrink-0';
+      } else {
+        el.loopRegion.classList.add('hidden');
+        el.btnLoopAB.textContent = 'A–B';
+        el.btnLoopAB.className = 'px-2 py-1 rounded-lg text-[11px] font-bold border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-300 transition cursor-pointer shrink-0';
+      }
+    }
+
     function loadSong(index, autoPlay = false) {
       state.currentSongIndex = index;
       const song = SONGS[index];
@@ -2947,6 +3191,9 @@
       state.isPlaying = autoPlay;
       state.isWaiting = false;
       state.waitingNotes = [];
+      state.loopA = null;
+      state.loopB = null;
+      state.lastMetronomeBeat = -1;
       state.streak = 0;
       state.maxStreak = 0;
       state.hits = 0;
@@ -2966,6 +3213,7 @@
       el.completeModal.classList.add('hidden');
       el.readyHint.classList.toggle('hidden', autoPlay);
 
+      updateLoopUI();
       updatePlayButtonUI();
       buildPianoDOM();
       updateWaitingKeysVisual();
@@ -3267,6 +3515,28 @@
       const song = SONGS[state.currentSongIndex];
       if (state.isPlaying && !state.isWaiting && !state.completed) {
         state.songTime += dt * state.speed;
+
+        // Metronome beat click
+        if (state.metronome) {
+          const currentBeat = Math.floor(state.songTime / (60 / song.bpm));
+          if (currentBeat !== state.lastMetronomeBeat && currentBeat >= 0) {
+            state.lastMetronomeBeat = currentBeat;
+            playMetronomeClick(currentBeat % 4 === 0);
+          }
+        }
+
+        // A-B Loop wraparound
+        if (state.loopA !== null && state.loopB !== null && state.songTime >= state.loopB) {
+          state.songTime = state.loopA;
+          state.lastMetronomeBeat = -1;
+          for (const n of state.notes) {
+            if (n.time >= state.loopA - 0.05) {
+              n.hit = false;
+              n.missed = false;
+              n.guidePlayed = false;
+            }
+          }
+        }
 
         if (state.guideAudio) {
           for (const note of state.notes) {
@@ -3630,8 +3900,59 @@
 
     el.keyboardRangeSelect.addEventListener('change', (e) => {
       state.keyboardRange = e.target.value;
+      persistSettings();
       buildPianoDOM();
       updateWaitingKeysVisual();
+    });
+
+    el.btnLoopAB.addEventListener('click', () => {
+      const song = SONGS[state.currentSongIndex];
+      if (!song) return;
+      if (state.loopA === null) {
+        state.loopA = Math.max(0, state.songTime);
+        showToast('Inicio de bucle A marcado. Pulsa A–B otra vez para marcar B.', 'info');
+      } else if (state.loopB === null) {
+        if (state.songTime <= state.loopA + 0.5) {
+          state.loopB = Math.min(song.totalDuration, state.loopA + 6.0);
+        } else {
+          state.loopB = state.songTime;
+        }
+        showToast('Bucle A–B activado. Repitiendo sección.', 'success');
+      } else {
+        state.loopA = null;
+        state.loopB = null;
+        showToast('Bucle A–B desactivado.', 'info');
+      }
+      updateLoopUI();
+    });
+
+    el.btnMetronome.addEventListener('click', () => {
+      state.metronome = !state.metronome;
+      state.lastMetronomeBeat = -1;
+      if (state.metronome) {
+        el.btnMetronome.className = 'px-2 py-1 rounded-lg text-[11px] font-bold border border-cyan-400/70 bg-cyan-500/25 text-cyan-200 transition cursor-pointer shrink-0';
+        showToast(state.micActive ? 'Metrónomo ON (usa auriculares con micrófono).' : 'Metrónomo activado.', 'info');
+      } else {
+        el.btnMetronome.className = 'px-2 py-1 rounded-lg text-[11px] font-bold border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-300 transition cursor-pointer shrink-0';
+      }
+    });
+
+    el.midiFileInput.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        const buf = await file.arrayBuffer();
+        const importedSong = parseMidiFile(buf, file.name);
+        SONGS.unshift(importedSong);
+        renderLibrary();
+        loadSong(0, false);
+        el.libraryModal.classList.add('hidden');
+        showToast(`¡MIDI importado: ${importedSong.title} (${importedSong.noteCount} notas)!`, 'success');
+      } catch (err) {
+        console.error('MIDI import error:', err);
+        showToast(`Error al importar MIDI: ${err.message}`, 'error');
+      }
+      e.target.value = '';
     });
 
     el.btnWaitMode.addEventListener('click', () => {
@@ -3775,6 +4096,24 @@
     window.addEventListener('resize', resizeCanvas);
 
     window.onload = function () {
+      // Restore persisted user preferences into UI controls
+      el.keyboardRangeSelect.value = state.keyboardRange;
+      el.gateSlider.value = Math.min(150, Math.max(1, Math.round(state.noiseGate * 1000)));
+      el.gateValue.textContent = `${state.noiseGate.toFixed(3)}`;
+      el.toggleOctave.checked = state.octaveTolerance;
+      el.diagOctaveToggle.checked = state.octaveTolerance;
+      el.modalNotation.value = state.notation;
+      el.btnNotation.textContent = state.notation === 'latin' ? 'Do, Re, Mi' : 'C, D, E';
+      updateGateLineUI();
+
+      // Persist whenever audio/notation settings change
+      el.gateSlider.addEventListener('change', persistSettings);
+      el.diagSensSlider.addEventListener('change', persistSettings);
+      el.toggleOctave.addEventListener('change', persistSettings);
+      el.diagOctaveToggle.addEventListener('change', persistSettings);
+      el.btnNotation.addEventListener('click', persistSettings);
+      el.modalNotation.addEventListener('change', persistSettings);
+
       resizeCanvas();
       loadSong(1, false);
       renderLibrary();
